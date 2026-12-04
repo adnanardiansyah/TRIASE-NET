@@ -255,6 +255,23 @@
 .activity-stats dt { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #6b8173; }
 .activity-stats dd { margin-top: 6px; overflow: hidden; color: #173f2d; font-size: 24px; font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .activity-stats dd span { font-size: 12px; font-weight: 500; letter-spacing: 0; color: #6b8173; }
+.activity-stats > .activity-stat-primary { padding: 15px 18px; border-color: #17694a; background: radial-gradient(circle at 100% 0%, #ffffff1c, transparent 38%), linear-gradient(135deg, #0f6b4b, #174a36); box-shadow: 0 10px 22px -18px #0b3d2a99; }
+.activity-stats .activity-stat-primary dt, .activity-stat-primary dd span { color: #c6e5d4; }
+.activity-stats .activity-stat-primary dd { color: #fff; font-size: 32px; }
+.activity-stats .activity-stat-primary dd span { font-size: 12px; }
+.activity-change { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: #6b8173; font-size: 11px; line-height: 1.5; }
+.activity-change > span { display: grid; place-items: center; }
+.activity-change.is-up { color: #dcfce8; }
+.activity-change.is-down { color: #ffe2dc; }
+.activity-change.is-steady { color: #d2e5da; }
+.activity-total-chip { display: inline-flex; align-items: baseline; gap: 5px; min-height: 36px; padding: 6px 12px; border: 1px solid #d7e9de; border-radius: 999px; background: #f1f8f4; color: #557362; font-size: 11px; }
+.activity-total-chip strong { color: #145b40; font-size: 17px; font-variant-numeric: tabular-nums; }
+.activity-compact-change { display: flex; align-items: center; gap: 6px; margin: 2px 0 8px 48px; color: #718779; font-size: 11px; }
+.activity-compact-change.is-up { color: #17734f; }
+.activity-compact-change.is-down { color: #b4534b; }
+.activity-chart-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 2px; color: #82958a; font-size: 10px; }
+.activity-chart-meta > span:first-child { display: inline-flex; align-items: center; gap: 7px; }
+.activity-chart-meta i { width: 8px; height: 8px; border-radius: 50%; background: #2b956b; box-shadow: 0 0 0 3px #e5f2ea; }
 .activity-range-wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 9px; }
 .activity-range { width: max-content; max-width: 100%; }
 .activity-range button { min-width: 54px; padding-inline: 9px; }
@@ -264,8 +281,10 @@
 .activity-y-tick.is-baseline line { stroke: #cfdfd5; stroke-dasharray: none; }
 .activity-y-tick text, .activity-x-label { fill: #82978a; font-family: inherit; font-size: 11px; font-variant-numeric: tabular-nums; }
 .activity-area { pointer-events: none; }
-.activity-line { stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.activity-line { stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 2px 2px #0f6b4b26); }
 .activity-point-group { outline: none; }
+.activity-point-guide { stroke: #4f9b77; stroke-width: 1; stroke-dasharray: 3 4; opacity: 0; pointer-events: none; vector-effect: non-scaling-stroke; }
+.activity-point-group:hover .activity-point-guide, .activity-point-group:focus-within .activity-point-guide { opacity: .55; }
 .activity-hit-area { fill: transparent; stroke: none; }
 .activity-point { fill: #fff; stroke: #25845d; stroke-width: 2.5; vector-effect: non-scaling-stroke; cursor: pointer; transition: r 150ms, fill 150ms, stroke 150ms; }
 .activity-point-group.is-peak .activity-point { fill: #0f6b4b; stroke: #fff; }
@@ -276,6 +295,7 @@
 .activity-tooltip-count { fill: #fff; font-size: 12px; font-weight: 700; }
 .activity-tooltip-date { fill: #c9e4d4; font-size: 10px; }
 .activity-point-group:hover .activity-tooltip, .activity-point-group:focus-within .activity-tooltip { opacity: 1; }
+.activity-empty-label { fill: #91a398; font-family: inherit; font-size: 12px; }
 .activity-data { margin-top: 5px; color: #688272; font-size: 11px; }
 .activity-data summary { width: fit-content; min-height: 32px; padding: 8px 2px; cursor: pointer; font-weight: 600; }
 .activity-data summary:focus-visible { border-radius: 4px; outline: 2px solid #047857; outline-offset: 2px; }

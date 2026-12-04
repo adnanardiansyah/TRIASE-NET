@@ -27,12 +27,12 @@ function Panel({ icon, title, aside, children, id }: { icon: ReactNode; title: s
   </section>;
 }
 
-export function DashboardAnalytics({ role, rows, now, filters, onFilter, onReset, loading }: {
-  role: SessionRole; rows: TicketMetadata[]; now: number; filters: TicketFilters;
+export function DashboardAnalytics({ role, rows, seriesRows, now, filters, onFilter, onReset, loading }: {
+  role: SessionRole; rows: TicketMetadata[]; seriesRows: TicketMetadata[]; now: number; filters: TicketFilters;
   onFilter: (key: keyof TicketFilters, value: string) => void; onReset: () => void; loading: boolean;
 }) {
   if (loading && !rows.length) return <section className="dashboard-chart-panel dashboard-analytics-page" aria-busy="true"><p role="status" className="dashboard-analysis-note">Memuat analitik aduan...</p><div className="h-48 animate-pulse rounded-xl bg-emerald-50 motion-reduce:animate-none" /></section>;
-  const series = ticketActivitySeries(rows, new Date(now), filters.period);
+  const series = ticketActivitySeries(seriesRows, new Date(now), filters.period);
   const categories = buildCategoryDistribution(rows);
   const risks = buildRiskDistribution(rows);
   const statuses = buildStatusDistribution(rows);

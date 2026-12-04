@@ -107,6 +107,7 @@ export function RoleDashboard({ role, section = "overview" }: { role: SessionRol
   const setFilter = (key: keyof TicketFilters, value: string) => { setFilters((current) => ({ ...current, [key]: value })); setPage(1); };
   const now = clock ?? refreshed?.getTime() ?? 0;
   const filtered = useMemo(() => filterTickets(rows, filters, now), [rows, filters, now]);
+  const analyticsSeriesRows = useMemo(() => filterTickets(rows, { ...filters, period: "" }, now), [rows, filters, now]);
   const summaryRows = section === "analytics" ? filtered : rows;
   const active = summaryRows.filter((ticket) => !isTicketClosed(ticket.status));
   const waiting = summaryRows.filter((ticket) => ticket.status === "MENUNGGU_TINDAK_LANJUT");
@@ -193,7 +194,7 @@ export function RoleDashboard({ role, section = "overview" }: { role: SessionRol
     </div>}
 
     {section === "overview" && <DashboardOverview role={role} rows={rows} now={now} loading={loading} />}
-    {section === "analytics" && <DashboardAnalytics role={role} rows={filtered} now={now} filters={filters} onFilter={setFilter} onReset={() => { setFilters({ ...INITIAL_FILTERS }); setPage(1); }} loading={loading} />}
+    {section === "analytics" && <DashboardAnalytics role={role} rows={filtered} seriesRows={analyticsSeriesRows} now={now} filters={filters} onFilter={setFilter} onReset={() => { setFilters({ ...INITIAL_FILTERS }); setPage(1); }} loading={loading} />}
 
     {isStaff && sla.overdueOpen > 0 && <div className="order-2 mt-5 flex flex-wrap items-center gap-3 border-l-2 lg:order-3 border-amber-400 bg-amber-50/70 px-4 py-3 text-xs"><Clock3 size={16} className="text-amber-600" /><span className="text-amber-800"><strong>{sla.overdueOpen} aduan aktif</strong> sudah melewati target penanganan.</span><Link href={dashboardTicketLink(role, { tab: "overdue", sort: "deadline" })} className="ml-auto inline-flex items-center gap-1 font-semibold text-amber-800">Tinjau antrean<ArrowRight size={14} /></Link></div>}
 

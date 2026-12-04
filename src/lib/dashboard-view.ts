@@ -50,7 +50,7 @@ export function dailyTicketCounts(tickets: TicketMetadata[], now = new Date(), d
 
 export type ActivityGranularity = "day" | "week" | "month";
 export interface ActivityBucket { key: string; label: string; title: string; count: number }
-export interface ActivitySeries { granularity: ActivityGranularity; buckets: ActivityBucket[]; total: number; peak: ActivityBucket | null; average: number; rangeLabel: string }
+export interface ActivitySeries { granularity: ActivityGranularity; buckets: ActivityBucket[]; total: number; peak: ActivityBucket | null; average: number; rangeLabel: string; previousTotal: number | null }
 
 const WIB_OFFSET = 7 * 3600000;
 const DAY_MS = 86400000;
@@ -121,7 +121,8 @@ export function ticketActivitySeries(tickets: TicketMetadata[], now = new Date()
     total++;
   }
   const peak = buckets.reduce<ActivityBucket | null>((best, bucket) => bucket.count > (best?.count ?? 0) ? bucket : best, null);
+  const previousTotal = fixed > 0 ? days.filter((day) => day >= start - fixed && day < start).length : null;
   const unit = granularity === "day" ? "hari" : granularity === "week" ? "minggu" : "bulan";
   const rangeLabel = fixed > 0 ? `${fixed} hari terakhir · per hari` : days.length ? `Sejak ${fmtDayYear.format(new Date(earliest * DAY_MS))} · per ${unit}` : "7 hari terakhir · per hari";
-  return { granularity, buckets, total, peak, average: buckets.length ? total / buckets.length : 0, rangeLabel };
+  return { granularity, buckets, total, peak, average: buckets.length ? total / buckets.length : 0, rangeLabel, previousTotal };
 }
