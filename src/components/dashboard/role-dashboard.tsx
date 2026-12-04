@@ -35,7 +35,7 @@ function Metric({ label, value, note, icon: Icon, tone, href }: { label: string;
 
 export function RoleDashboard({ role, section = "overview" }: { role: SessionRole; section?: DashboardSection }) {
   const paths = dashboardPaths(role);
-  const heading = section === "tickets" ? { title: copy[role].table, subtitle: role === "MAHASISWA" ? "Cari, saring, dan ikuti perkembangan setiap aduan Anda." : "Cari, saring, dan ikuti setiap aduan dalam kewenangan Anda." } : section === "analytics" ? { title: role === "MAHASISWA" ? "Analitik pribadi" : role === "SATGAS" ? "Analitik penanganan" : "Analitik operasional", subtitle: "Telusuri aktivitas pengajuan, status, kategori, dan target penanganan." } : copy[role];
+  const heading = section === "tickets" ? { title: copy[role].table, subtitle: role === "MAHASISWA" ? "Cari, saring, dan ikuti perkembangan setiap aduan Anda." : "Cari, saring, dan ikuti setiap aduan dalam kewenangan Anda." } : section === "analytics" ? { title: role === "MAHASISWA" ? "Analitik pribadi" : role === "SATGAS" ? "Analitik penanganan" : "Analitik operasional", subtitle: role === "MAHASISWA" ? "Pantau tren, kategori, dan perkembangan laporan yang Anda kirim." : role === "SATGAS" ? "Pantau arus aduan sesuai mandat, status penanganan, dan target layanan." : "Pantau arus aduan layanan, tingkat risiko, dan kinerja penanganan." } : copy[role];
   useEffect(() => {
     if (section !== "overview") return;
     let redirecting = false;

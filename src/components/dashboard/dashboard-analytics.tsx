@@ -39,6 +39,8 @@ export function DashboardAnalytics({ role, rows, now, filters, onFilter, onReset
   const sla = buildSlaSummary(rows, new Date(now));
   const drill = (extra: Partial<TicketFilters>) => dashboardTicketLink(role, { ...filters, ...extra });
   const total = Math.max(1, rows.length);
+  const scope = role === "MAHASISWA" ? "laporan Anda" : role === "SATGAS" ? "aduan dalam kewenangan" : "aduan layanan";
+  const activityTitle = role === "MAHASISWA" ? "Tren laporan saya" : role === "SATGAS" ? "Tren aduan dalam kewenangan" : "Arus aduan layanan";
 
   // Segmen donat risiko: dash per segmen, dengan celah kecil bila lebih dari satu.
   const bands = (["HIGH", "MEDIUM", "LOW"] as const).map((band) => ({ band, count: risks.find((item) => item.key === band)?.count ?? 0 }));
@@ -64,13 +66,13 @@ export function DashboardAnalytics({ role, rows, now, filters, onFilter, onReset
     </div>
     {filters.tab !== "all" && <div className="dashboard-active-filters"><button onClick={() => onFilter("tab", "all")}>Kelompok status terfilter<X size={12} /></button></div>}
     {filters.status && <div className="dashboard-active-filters"><button onClick={() => onFilter("status", "")}>Hapus filter status<X size={12} /></button></div>}
-    {loading ? <p role="status" className="dashboard-analysis-note">Memperbarui analitik...</p> : <p className="dashboard-analysis-note">{rows.length} aduan sesuai filter. Pilih kategori, risiko, atau status untuk membuka daftar terkait.</p>}
-    {!loading && !rows.length && <div className="dashboard-empty"><BarChart3 size={26} /><h2>Belum ada data sesuai filter</h2><p>Ubah periode atau kategori untuk melihat pengajuan lain.</p></div>}
+    {loading ? <p role="status" className="dashboard-analysis-note">Memperbarui analitik...</p> : <p className="dashboard-analysis-note">Menampilkan {rows.length} {scope} sesuai filter. Pilih kategori, risiko, atau status untuk membuka daftar terkait.</p>}
+    {!loading && !rows.length && <div className="dashboard-empty"><BarChart3 size={26} /><h2>Belum ada data sesuai filter</h2><p>Ubah periode atau kategori untuk melihat {scope} lainnya.</p></div>}
 
-    <ActivityChart series={series} />
+    <ActivityChart series={series} title={activityTitle} />
 
     <div className="dashboard-analysis-grid">
-      <Panel icon={<ShieldAlert size={17} />} title="Profil risiko" aside={<span className="ui-tag">{rows.length} aduan</span>}>
+      <Panel icon={<ShieldAlert size={17} />} title={role === "MAHASISWA" ? "Tingkat risiko laporan" : "Profil risiko aduan"} aside={<span className="ui-tag">{rows.length} aduan</span>}>
         <div className="risk-layout">
           <svg className="risk-donut" viewBox="0 0 132 132" role="img" aria-label={bands.map((item) => `${formatRiskBand(item.band)}: ${item.count}`).join(", ")}>
             <circle cx="66" cy="66" r={RADIUS} className="ring-track" />
@@ -84,7 +86,7 @@ export function DashboardAnalytics({ role, rows, now, filters, onFilter, onReset
         </div>
       </Panel>
 
-      <Panel icon={<Layers3 size={17} />} title="Distribusi kategori" aside={<span className="ui-tag">{categories.length} kategori</span>}>
+      <Panel icon={<Layers3 size={17} />} title={role === "MAHASISWA" ? "Kategori laporan saya" : "Distribusi kategori"} aside={<span className="ui-tag">{categories.length} kategori</span>}>
         {categories.length ? <ol className="rank-list">{categories.map((item, index) => <li key={item.key}><Link href={drill({ category: item.key })}>
           <span className="rank-no">{String(index + 1).padStart(2, "0")}</span>
           <span className="rank-body"><span className="rank-head"><strong>{item.label}</strong><span>{item.count} · {pct(item.percent)}</span></span>
@@ -100,7 +102,7 @@ export function DashboardAnalytics({ role, rows, now, filters, onFilter, onReset
         </Link></li>)}</ul> : <p className="dashboard-analysis-note">Belum ada status.</p>}
       </Panel>
 
-      <Panel id="target-penanganan" icon={<Gauge size={17} />} title="Target penanganan">
+      <Panel id="target-penanganan" icon={<Gauge size={17} />} title={role === "MAHASISWA" ? "Target penanganan laporan saya" : "Target penanganan layanan"}>
         <div className="sla-layout">
           <svg className="sla-gauge" viewBox="0 0 132 132" role="img" aria-label={sla.resolved ? `${sla.rate}% selesai sesuai target` : "Belum ada aduan selesai"}>
             <circle cx="66" cy="66" r={RADIUS} className="ring-track" />
