@@ -38,3 +38,26 @@
 .head[data-visible="true"] { opacity: 1; }
 .vertical .head { margin: -5px 0 0 -4px; }
 @media (prefers-reduced-motion: reduce) { .headTrack { display: none; } }
+
+/* Raised workflow cards echo the layered interface shown in the hero. */
+.timeline { perspective: 1100px; }
+.rail { box-shadow: 0 1px 2px #0c4a2a10; }
+.card {
+  border-color: #d9e6dd;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 98% 0, #e4f1e9, transparent 56%), linear-gradient(145deg, #fff, #f9fcfa);
+  box-shadow: 0 18px 36px -28px #123d2e50, inset 0 1px #fff;
+  transform: rotateX(.5deg);
+}
+.card:hover { border-color: #b5d0bf; box-shadow: 0 22px 40px -28px #123d2e5e, inset 0 1px #fff; transform: translateY(-3px) rotateX(0); }
+.icon { border-radius: 15px; background: linear-gradient(145deg, #f4faf6, #e6f2ea); box-shadow: inset 0 1px #fff, 0 5px 12px #0b52340d; }
+.step[data-active="true"] .marker { box-shadow: 0 0 0 7px #f7faf8, 0 0 0 8px #cfe2d5, 0 8px 18px #064e3b26; }
+.detail { color: #397553; }
+@media (max-width: 767px) {
+  .card { border-radius: 18px; transform: none; }
+  .card:hover { transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card, .marker { transition: none; }
+  .card:hover { transform: none; }
+}

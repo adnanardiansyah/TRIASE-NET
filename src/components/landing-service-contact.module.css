@@ -14,3 +14,29 @@
 @media (max-width: 900px) { .contact { grid-template-columns: 1fr; gap: 24px; } }
 @media (max-width: 640px) { .contactSection { padding: 40px 20px 0; } .contact { padding: 24px 18px; } .contacts > a { padding: 16px 12px; gap: 10px; } }
 @media (prefers-reduced-motion: reduce) { .contacts > a { transition: none; } }
+
+.contactSection { padding-top: 78px; }
+.contact {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(26px, 4vw, 42px);
+  border-color: #d7e5dc;
+  border-radius: 26px;
+  background: radial-gradient(ellipse at 100% 0, #d9ebe0ad, transparent 45%), linear-gradient(145deg, #fff, #f5f9f6);
+  box-shadow: 0 24px 56px -42px #153d2e5c, inset 0 1px #fff;
+}
+.contact::after { position: absolute; z-index: -1; right: -90px; bottom: -155px; width: 360px; aspect-ratio: 1; border: 1px solid #54886b18; border-radius: 50%; box-shadow: 0 0 0 28px #54886b08, 0 0 0 68px #54886b06; content: ""; pointer-events: none; }
+.contact h2 { color: #153d2e; font-size: clamp(24px, 3vw, 32px); letter-spacing: -.035em; }
+.reportLink { min-height: 44px; padding: 10px 14px; border-radius: 999px; transition: color 180ms, background-color 180ms; }
+.reportLink:hover { color: #064e3b; background: #e8f3ec; }
+.contacts > a { border-color: #e0ebe4; border-radius: 16px; background: #ffffffd9; box-shadow: 0 8px 20px -17px #163f2d4d, inset 0 1px #fff; transition: transform 200ms, border-color 200ms, background-color 200ms, box-shadow 200ms; }
+.contacts > a:hover { transform: translateY(-2px); border-color: #b8d4c2; background: #fff; box-shadow: 0 16px 26px -21px #163f2d66, inset 0 1px #fff; }
+@media (max-width: 640px) {
+  .contactSection { padding-top: 50px; }
+  .contact { border-radius: 21px; }
+  .contact::after { right: -180px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .contacts > a:hover { transform: none; }
+}
