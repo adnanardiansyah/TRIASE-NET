@@ -89,7 +89,7 @@ export function ActivityChart({
   const changeTone = change === null || change === 0 ? "steady" : change > 0 ? "up" : "down";
   const changeLabel = change === null ? "" : change === 0 ? "Sama dari periode sebelumnya" : series.previousTotal === 0 ? `${change > 0 ? "+" : ""}${change} aduan; sebelumnya belum ada` : `${change > 0 ? "+" : ""}${change} vs ${series.previousTotal} sebelumnya (${percentChange! > 0 ? "+" : ""}${percentChange}%)`;
 
-  return <section className={`dashboard-chart-panel activity-panel${compact ? " is-compact" : ""}`} aria-labelledby="activity-heading">
+  return <section data-dashboard-card className={`dashboard-chart-panel activity-panel${compact ? " is-compact" : ""}`} aria-labelledby="activity-heading">
     <div className="dashboard-panel-heading">
       <div className="panel-title-with-icon"><span className="panel-icon" aria-hidden="true"><TrendingUp size={17} /></span><div><h2 id="activity-heading">{title}</h2><p>{chartRangeLabel}</p></div></div>
       {compact ? <div className="activity-range-wrap">

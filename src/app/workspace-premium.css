@@ -99,7 +99,7 @@
 .premium-notifications h2 { color: #214b35; }
 .premium-notifications .ui-icon { width: 44px; height: 44px; border-radius: 12px; }
 .premium-notifications li { transition: background-color 200ms; }
-@keyframes workspace-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes workspace-rise { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
 @keyframes workspace-slide { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
 @media (max-width: 1279px) {
   .dashboard-shortcuts { grid-template-columns: 1fr; gap: 10px; }
@@ -482,4 +482,66 @@
   .ring-segment, .meter > span { animation: none; }
   .activity-point, .activity-tooltip, .segmented button, .premium-workspace .dashboard-metric-link, .premium-workspace .dashboard-chart-panel { transition: none; }
   .premium-workspace .dashboard-metric-link:hover { transform: none; }
+}
+
+/* Pointer-driven card depth: subtle tilt, cursor light and separate content layers. */
+.premium-workspace [data-dashboard-card] {
+  transform-style: preserve-3d;
+  transition: transform 160ms cubic-bezier(.22, 1, .36, 1), border-color 220ms, box-shadow 220ms;
+}
+.premium-workspace .dashboard-metric-link[data-dashboard-card] {
+  background-image: radial-gradient(300px circle at var(--dashboard-pointer-x, 50%) var(--dashboard-pointer-y, 0%), color-mix(in srgb, var(--accent, #10b981) var(--dashboard-spotlight, 0%), transparent), transparent 72%), linear-gradient(155deg, #ffffff, #f8fcf9);
+  transform: perspective(1050px) rotateX(var(--dashboard-tilt-y, 0deg)) rotateY(var(--dashboard-tilt-x, 0deg));
+}
+.premium-workspace .dashboard-metric-link[data-dashboard-card]:hover,
+.premium-workspace .dashboard-metric-link[data-dashboard-card]:focus-visible {
+  transform: perspective(1050px) rotateX(var(--dashboard-tilt-y, 0deg)) rotateY(var(--dashboard-tilt-x, 0deg)) translateY(-2px);
+}
+.premium-workspace .dashboard-metric-link[data-dashboard-card] > :not(.dashboard-metric-icon),
+.premium-workspace .dashboard-chart-panel[data-dashboard-card] > * {
+  transform: translate3d(var(--dashboard-parallax-far-x, 0px), var(--dashboard-parallax-far-y, 0px), 7px);
+  transition: transform 160ms cubic-bezier(.22, 1, .36, 1);
+}
+.premium-workspace .dashboard-metric-link .dashboard-metric-icon,
+.premium-workspace .dashboard-shortcut[data-dashboard-card] > span {
+  transform: translate3d(var(--dashboard-parallax-x, 0px), var(--dashboard-parallax-y, 0px), 18px);
+  transition: transform 160ms cubic-bezier(.22, 1, .36, 1);
+}
+.premium-workspace .dashboard-chart-panel[data-dashboard-card] {
+  background-image: radial-gradient(340px circle at var(--dashboard-pointer-x, 50%) var(--dashboard-pointer-y, 0%), color-mix(in srgb, #4fae86 var(--dashboard-spotlight, 0%), transparent), transparent 74%), linear-gradient(180deg, #ffffff, #fbfdfc);
+  transform: perspective(1250px) rotateX(var(--dashboard-tilt-y, 0deg)) rotateY(var(--dashboard-tilt-x, 0deg));
+}
+.premium-workspace .dashboard-chart-panel[data-dashboard-card]:hover {
+  transform: perspective(1250px) rotateX(var(--dashboard-tilt-y, 0deg)) rotateY(var(--dashboard-tilt-x, 0deg)) translateY(-2px);
+}
+.premium-workspace .dashboard-shortcut[data-dashboard-card] {
+  transform: perspective(1050px) rotateX(var(--dashboard-tilt-y, 0deg)) rotateY(var(--dashboard-tilt-x, 0deg));
+  background-image: radial-gradient(260px circle at var(--dashboard-pointer-x, 50%) var(--dashboard-pointer-y, 0%), color-mix(in srgb, #4fae86 var(--dashboard-spotlight, 0%), transparent), transparent 72%), linear-gradient(155deg, #ffffff, #f8fcf9);
+}
+.premium-workspace .dashboard-shortcut[data-dashboard-card]:hover,
+.premium-workspace .dashboard-shortcut[data-dashboard-card]:focus-visible {
+  transform: perspective(1050px) rotateX(var(--dashboard-tilt-y, 0deg)) rotateY(var(--dashboard-tilt-x, 0deg)) translateY(-2px);
+}
+.premium-workspace .dashboard-shortcut[data-dashboard-card] > div,
+.premium-workspace .dashboard-shortcut[data-dashboard-card] > svg {
+  transform: translate3d(var(--dashboard-parallax-far-x, 0px), var(--dashboard-parallax-far-y, 0px), 7px);
+  transition: transform 160ms cubic-bezier(.22, 1, .36, 1);
+}
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .premium-workspace [data-dashboard-card],
+  .premium-workspace .dashboard-metric-link[data-dashboard-card]:hover,
+  .premium-workspace .dashboard-metric-link[data-dashboard-card]:focus-visible,
+  .premium-workspace .dashboard-chart-panel[data-dashboard-card]:hover,
+  .premium-workspace .dashboard-shortcut[data-dashboard-card]:hover,
+  .premium-workspace .dashboard-shortcut[data-dashboard-card]:focus-visible { transform: none; transition: none; }
+  .premium-workspace .dashboard-metric-link[data-dashboard-card] > :not(.dashboard-metric-icon),
+  .premium-workspace .dashboard-chart-panel[data-dashboard-card] > *,
+  .premium-workspace .dashboard-metric-link .dashboard-metric-icon,
+  .premium-workspace .dashboard-shortcut[data-dashboard-card] > span,
+  .premium-workspace .dashboard-shortcut[data-dashboard-card] > div,
+  .premium-workspace .dashboard-shortcut[data-dashboard-card] > svg { transform: none; transition: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .premium-workspace [data-dashboard-card] { --dashboard-spotlight: 0% !important; }
+  .premium-workspace .metric { animation: none; }
 }

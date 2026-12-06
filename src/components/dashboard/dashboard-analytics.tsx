@@ -21,7 +21,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const pct = (value: number) => `${Math.round(value)}%`;
 
 function Panel({ icon, title, aside, children, id }: { icon: ReactNode; title: string; aside?: ReactNode; children: ReactNode; id?: string }) {
-  return <section id={id} className="dashboard-chart-panel analytics-card scroll-mt-24">
+  return <section id={id} data-dashboard-card className="dashboard-chart-panel analytics-card scroll-mt-24">
     <div className="dashboard-panel-heading"><div className="panel-title-with-icon"><span className="panel-icon" aria-hidden="true">{icon}</span><h2>{title}</h2></div>{aside}</div>
     {children}
   </section>;
@@ -31,7 +31,7 @@ export function DashboardAnalytics({ role, rows, seriesRows, now, filters, onFil
   role: SessionRole; rows: TicketMetadata[]; seriesRows: TicketMetadata[]; now: number; filters: TicketFilters;
   onFilter: (key: keyof TicketFilters, value: string) => void; onReset: () => void; loading: boolean;
 }) {
-  if (loading && !rows.length) return <section className="dashboard-chart-panel dashboard-analytics-page" aria-busy="true"><p role="status" className="dashboard-analysis-note">Memuat analitik aduan...</p><div className="h-48 animate-pulse rounded-xl bg-emerald-50 motion-reduce:animate-none" /></section>;
+  if (loading && !rows.length) return <section data-dashboard-card className="dashboard-chart-panel dashboard-analytics-page" aria-busy="true"><p role="status" className="dashboard-analysis-note">Memuat analitik aduan...</p><div className="h-48 animate-pulse rounded-xl bg-emerald-50 motion-reduce:animate-none" /></section>;
   const series = ticketActivitySeries(seriesRows, new Date(now), filters.period);
   const categories = buildCategoryDistribution(rows);
   const risks = buildRiskDistribution(rows);

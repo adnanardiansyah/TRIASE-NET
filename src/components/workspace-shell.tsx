@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import { ArrowUpRight, BarChart3, ChevronDown, CircleHelp, FilePlus2, KeyRound, LayoutDashboard, ListFilter, LogOut, Menu, ScrollText, Search, ShieldCheck, Users, X, type LucideIcon } from "lucide-react";
 import type { SessionRole } from "@/lib/auth/jwt";
@@ -35,6 +35,7 @@ export interface SessionProfile { name: string; role: SessionRole; profile: { du
 
 export function DashboardShell({ role, title, subtitle, actions, children }: DashboardShellProps) {
   const pathname = usePathname();
+  const activeDashboardCard = useRef<HTMLElement | null>(null);
   const [mobile, setMobile] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -62,6 +63,43 @@ export function DashboardShell({ role, title, subtitle, actions, children }: Das
   }
   const name = profile?.name ?? labels[role];
   const initials = name.split(" ").slice(0, 2).map((word) => word[0]).join("");
+  function resetDashboardCard(card: HTMLElement) {
+    card.style.removeProperty("--dashboard-tilt-x");
+    card.style.removeProperty("--dashboard-tilt-y");
+    card.style.removeProperty("--dashboard-pointer-x");
+    card.style.removeProperty("--dashboard-pointer-y");
+    card.style.removeProperty("--dashboard-parallax-x");
+    card.style.removeProperty("--dashboard-parallax-y");
+    card.style.removeProperty("--dashboard-parallax-far-x");
+    card.style.removeProperty("--dashboard-parallax-far-y");
+    card.style.removeProperty("--dashboard-spotlight");
+  }
+  function moveDashboardCard(event: ReactPointerEvent<HTMLElement>) {
+    if (event.pointerType === "touch") return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const card = target.closest<HTMLElement>("[data-dashboard-card]");
+    if (activeDashboardCard.current && activeDashboardCard.current !== card) resetDashboardCard(activeDashboardCard.current);
+    activeDashboardCard.current = card;
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width - 0.5) * 2));
+    const y = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height - 0.5) * 2));
+    card.style.setProperty("--dashboard-pointer-x", `${((x + 1) * 50).toFixed(1)}%`);
+    card.style.setProperty("--dashboard-pointer-y", `${((y + 1) * 50).toFixed(1)}%`);
+    card.style.setProperty("--dashboard-tilt-x", `${(x * 1.45).toFixed(2)}deg`);
+    card.style.setProperty("--dashboard-tilt-y", `${(-y * 1.2).toFixed(2)}deg`);
+    card.style.setProperty("--dashboard-parallax-x", `${(x * 3).toFixed(1)}px`);
+    card.style.setProperty("--dashboard-parallax-y", `${(y * 3).toFixed(1)}px`);
+    card.style.setProperty("--dashboard-parallax-far-x", `${(x * 0.8).toFixed(1)}px`);
+    card.style.setProperty("--dashboard-parallax-far-y", `${(y * 0.8).toFixed(1)}px`);
+    card.style.setProperty("--dashboard-spotlight", "9%");
+  }
+  function leaveDashboardCards() {
+    if (activeDashboardCard.current) resetDashboardCard(activeDashboardCard.current);
+    activeDashboardCard.current = null;
+  }
   const sidebar = <>
     <div className="flex h-[85px] items-center px-6"><Brand light compact /></div>
     <div className="workspace-role-badge mx-4 flex items-center gap-3 rounded-md border border-white/10 px-3 py-3"><span className="grid size-8 shrink-0 place-items-center rounded-md bg-white/10 text-emerald-300"><ShieldCheck size={17} /></span><div><p className="text-xs font-semibold text-white">Ruang kerja</p><p className="mt-1 text-xs text-emerald-200/60">{labels[role]}</p></div></div>
@@ -82,7 +120,7 @@ export function DashboardShell({ role, title, subtitle, actions, children }: Das
           {profileOpen && <><button className="fixed inset-0 z-30 cursor-default" aria-label="Tutup menu akun" onClick={() => setProfileOpen(false)} /><div id="account-menu" className="workspace-account-panel animate-in fade-in slide-in-from-top-1 duration-150 ease-out motion-reduce:animate-none absolute right-0 top-full z-40 mt-3 w-64 rounded-md border border-zinc-200 bg-white p-4 shadow-lg"><p className="text-xs font-semibold">{name}</p><p className="mt-1 text-xs text-zinc-500">{labels[role]}</p>{profile?.profile && <p className="mt-3 text-xs text-zinc-500">Tugas: <span className={profile.profile.dutyStatus === "ON_DUTY" ? "text-emerald-700" : "text-amber-700"}>{profile.profile.dutyStatus === "ON_DUTY" ? "Aktif bertugas" : "Tidak bertugas"}</span></p>}{profile?.profile?.expiresAt && <p className="mt-2 text-xs leading-5 text-zinc-500">Mandat berlaku hingga {new Date(profile.profile.expiresAt).toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" })}.</p>}<button disabled={loggingOut} onClick={() => void logout()} className="mt-4 flex w-full items-center gap-2 border-t border-zinc-100 pt-3 text-xs text-rose-600"><LogOut size={15} />{loggingOut ? "Keluar..." : "Keluar dari akun"}</button>{logoutError && <p role="alert" className="mt-2 text-xs text-rose-600">{logoutError}</p>}</div></>}
         </div></div>
       </header>
-      <main id="workspace-content" className="mx-auto max-w-[1520px] px-4 py-7 sm:px-7 lg:px-9 lg:py-8">
+      <main id="workspace-content" onPointerMove={moveDashboardCard} onPointerLeave={leaveDashboardCards} className="mx-auto max-w-[1520px] px-4 py-7 sm:px-7 lg:px-9 lg:py-8">
         <header className="workspace-page-heading mb-7 flex flex-wrap items-end justify-between gap-4"><div className="min-w-0"><p className="eyebrow mb-2">{labels[role]}</p><h1 className="text-[25px] font-semibold leading-tight text-zinc-900">{title}</h1>{subtitle && <p className="mt-2 max-w-2xl text-[13px] leading-6 text-zinc-500">{subtitle}</p>}</div>{actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}</header>
         {children}
       </main>
