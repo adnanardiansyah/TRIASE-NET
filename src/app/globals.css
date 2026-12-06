@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "./landing-premium.css";
 @import "./workspace-premium.css";
+@import "./splash.css";
 
 @theme {
   --color-brand-50: #ecfdf5;
