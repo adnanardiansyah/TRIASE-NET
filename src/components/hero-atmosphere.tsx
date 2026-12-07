@@ -7,7 +7,13 @@ import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import styles from "./hero-atmosphere.module.css";
 
 const ParticleGroup = g;
-// Fixed coordinates keep SSR and hydration identical; no per-render randomness.
+
+// Ruang koordinat SVG. Dengan preserveAspectRatio="slice" skalanya seragam,
+// jadi titik tetap bulat di semua rasio layar (desktop maupun HP portrait).
+const VIEW_W = 1000;
+const VIEW_H = 700;
+
+// Koordinat tetap agar SSR dan hidrasi identik; tanpa acak per render.
 const PARTICLES = Array.from({ length: 18 }, (_, index) => ({
   x: 65 + (index * 173) % 870,
   y: 65 + (index * 137) % 530,
@@ -45,8 +51,16 @@ export function HeroAtmosphere() {
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
 
+  // Beri tahu hero (dan gelombang di dalamnya) kapan animasi boleh berjalan.
+  // CSS di hero-wave.module.css memakai data-paused untuk menjeda animasi.
   useEffect(() => {
-    // Check the actual query before attaching listeners, including first hydration.
+    const hero = ref.current?.closest<HTMLElement>(".landing-hero");
+    if (!hero) return;
+    hero.dataset.paused = String(!(visible && tabVisible));
+    return () => { delete hero.dataset.paused; };
+  }, [visible, tabVisible]);
+
+  useEffect(() => {
     if (reduceMotion || !visible || !tabVisible || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const hero = ref.current?.closest<HTMLElement>(".landing-hero");
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -61,10 +75,15 @@ export function HeroAtmosphere() {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const bounds = hero.getBoundingClientRect();
-        if (!bounds.width || !bounds.height) return;
-        pointerX.set((clientX - bounds.left) / bounds.width * 1000);
-        pointerY.set((clientY - bounds.top) / bounds.height * 700);
+        const bounds = ref.current?.getBoundingClientRect();
+        if (!bounds || !bounds.width || !bounds.height) return;
+        // Samakan pemetaan dengan preserveAspectRatio="slice":
+        // skala seragam (terbesar), lalu geser agar terpusat.
+        const scale = Math.max(bounds.width / VIEW_W, bounds.height / VIEW_H);
+        const offsetX = (bounds.width - VIEW_W * scale) / 2;
+        const offsetY = (bounds.height - VIEW_H * scale) / 2;
+        pointerX.set((clientX - bounds.left - offsetX) / scale);
+        pointerY.set((clientY - bounds.top - offsetY) / scale);
       });
     };
     hero.addEventListener("pointermove", move, { passive: true });
@@ -75,7 +94,7 @@ export function HeroAtmosphere() {
 
   return <div ref={ref} className={styles.atmosphere} aria-hidden="true" data-running={visible && tabVisible && !reduceMotion}>
     <div className={styles.ambient} />
-    <svg className={styles.particles} viewBox="0 0 1000 700" preserveAspectRatio="none" focusable="false">
+    <svg className={styles.particles} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="xMidYMid slice" focusable="false">
       {PARTICLES.map((point, index) => <Particle key={index} point={point} pointerX={pointerX} pointerY={pointerY} />)}
     </svg>
   </div>;

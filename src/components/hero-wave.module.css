@@ -7,7 +7,7 @@
   overflow: hidden;
   pointer-events: none;
 }
-.track { position: absolute; inset: 0 auto 0 0; display: flex; width: 200%; height: 100%; animation: drift-right 9s linear infinite; }
+.track { position: absolute; inset: 0 auto 0 0; display: flex; width: 200%; height: 100%; animation: drift-right 9s linear infinite; will-change: transform; }
 .middle { animation-duration: 12s; animation-direction: reverse; animation-delay: -4s; }
 .crest { animation-duration: 7s; animation-delay: -3s; }
 .foreground { animation-duration: 10s; animation-direction: reverse; animation-delay: -6s; }
@@ -16,6 +16,16 @@
   from { transform: translate3d(-50%, 0, 0); }
   to { transform: translate3d(0, 0, 0); }
 }
+
+/* Jeda saat hero keluar viewport atau tab tidak aktif.
+   Atribut data-paused dipasang HeroAtmosphere pada .landing-hero. */
+:global(.landing-hero[data-paused="true"]) .track { animation-play-state: paused; }
+
+/* Layar kecil: 3 lapisan sudah cukup, hemat GPU. */
+@media (max-width: 640px) {
+  .crest { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .track { animation: none !important; transform: none; }
 }

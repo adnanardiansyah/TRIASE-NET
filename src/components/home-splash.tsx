@@ -3,14 +3,34 @@
 import Image from "next/image";
 import { useEffect, useState, type ReactNode } from "react";
 
+const SPLASH_KEY = "triase-splash";
+
+/**
+ * Splash hanya tampil sekali per sesi tab dan singkat (~0,95 dtk).
+ * Pengunjung yang kembali langsung melihat hero.
+ * Skrip kecil di <head> (layout.tsx) menandai html[data-splash="seen"]
+ * sehingga CSS menyembunyikan splash sebelum hidrasi (tanpa kedip).
+ */
 export function HomeSplash({ children }: { children: ReactNode }) {
   const [visible, setVisible] = useState(true);
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem(SPLASH_KEY) === "1";
+      sessionStorage.setItem(SPLASH_KEY, "1");
+    } catch {
+      // Storage diblokir: anggap belum pernah tampil.
+    }
+    if (seen) {
+      setVisible(false);
+      return;
+    }
+
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const exitTimer = window.setTimeout(() => setLeaving(true), reducedMotion ? 100 : 1_250);
-    const removeTimer = window.setTimeout(() => setVisible(false), reducedMotion ? 180 : 1_700);
+    const exitTimer = window.setTimeout(() => setLeaving(true), reducedMotion ? 100 : 600);
+    const removeTimer = window.setTimeout(() => setVisible(false), reducedMotion ? 180 : 950);
     return () => {
       window.clearTimeout(exitTimer);
       window.clearTimeout(removeTimer);
@@ -25,7 +45,15 @@ export function HomeSplash({ children }: { children: ReactNode }) {
       <div className="home-splash-content">
         <div className="home-splash-mark-wrap">
           <div className="brand-logo home-splash-mark" role="img" aria-label="Logo TRIASE-Net">
-            <Image src="/images/triase-student-services.png" alt="" width={1536} height={1024} priority className="brand-logo-art" />
+            <Image
+              src="/images/triase-student-services.png"
+              alt=""
+              width={1536}
+              height={1024}
+              sizes="(max-width: 640px) 160px, 220px"
+              priority
+              className="brand-logo-art"
+            />
           </div>
         </div>
         <p className="home-splash-wordmark">TRIASE<span>-Net</span></p>
