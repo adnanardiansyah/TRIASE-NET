@@ -4,13 +4,17 @@ import {
   buildAdminSummary,
   buildAverageResolution,
   buildCategoryDistribution,
+  buildDurationStats,
   buildMahasiswaDashboard,
   buildMahasiswaSummary,
+  buildPeriodComparison,
+  buildResolutionByRisk,
   buildRiskDistribution,
   buildSatgasSummary,
   buildSlaSummary,
   buildStatusDistribution,
   findOldestOpenTicket,
+  formatCompactDuration,
   formatDuration,
   formatRelativeTime,
   formatRiskBand,
@@ -411,5 +415,104 @@ describe("metrik operasional", () => {
     expect(summary.risk).toEqual([]);
     expect(summary.category).toEqual([]);
     expect(summary.sla.rate).toBe(0);
+  });
+
+  it("buildDurationStats menghitung rata-rata, median, tercepat, dan terlama dari tiket selesai", () => {
+    const stats = buildDurationStats([
+      ticket({
+        ticketId: "TR-1",
+        status: "SELESAI",
+        createdAt: "2026-10-01T00:00:00Z",
+        closedAt: "2026-10-02T00:00:00Z",
+      }),
+      ticket({
+        ticketId: "TR-2",
+        status: "DITUTUP",
+        createdAt: "2026-10-01T00:00:00Z",
+        closedAt: "2026-10-04T00:00:00Z",
+      }),
+      ticket({
+        ticketId: "TR-3",
+        status: "SELESAI",
+        createdAt: "2026-10-01T00:00:00Z",
+        closedAt: "2026-10-11T00:00:00Z",
+      }),
+      ticket({ ticketId: "TR-OPEN", status: "DALAM_PENANGANAN" }),
+    ]);
+
+    expect(stats.count).toBe(3);
+    expect(stats.fastestMs).toBe(1 * DAY);
+    expect(stats.medianMs).toBe(3 * DAY);
+    expect(stats.slowestMs).toBe(10 * DAY);
+    expect(Math.round(stats.averageMs! / DAY)).toBe(5);
+    expect(formatCompactDuration(null)).toBe("—");
+    expect(formatCompactDuration(5.4 * 3_600_000)).toBe("5,4 jam");
+  });
+
+  it("buildResolutionByRisk mengelompokkan performa per tingkat risiko dan SLA", () => {
+    const rows = buildResolutionByRisk([
+      ticket({
+        ticketId: "TR-H1",
+        riskBand: "HIGH",
+        status: "SELESAI",
+        createdAt: "2026-10-01T00:00:00Z",
+        closedAt: "2026-10-03T00:00:00Z",
+      }),
+      ticket({
+        ticketId: "TR-H2",
+        riskBand: "HIGH",
+        status: "SELESAI",
+        createdAt: "2026-10-01T00:00:00Z",
+        closedAt: "2026-10-07T00:00:00Z",
+      }),
+      ticket({ ticketId: "TR-L1", riskBand: "LOW", status: "DITERIMA" }),
+    ]);
+
+    expect(rows.map((r) => r.band)).toEqual(["HIGH", "MEDIUM", "LOW"]);
+    expect(rows[0]).toMatchObject({ totalTickets: 2, resolvedCount: 2, withinTarget: 1, withinTargetRate: 50, targetDays: 3 });
+    expect(rows[2]).toMatchObject({ totalTickets: 1, resolvedCount: 0, averageMs: null, targetDays: 14 });
+  });
+
+  it("buildPeriodComparison membandingkan periode berjalan vs sebelumnya memakai hari WIB", () => {
+    const now = new Date("2026-10-18T12:00:00+07:00");
+    const comparison = buildPeriodComparison(
+      [
+        // Current 7 days (12..18 Oct WIB)
+        ticket({
+          ticketId: "CUR-1",
+          riskBand: "HIGH",
+          status: "SELESAI",
+          createdAt: "2026-10-12T08:00:00+07:00",
+          closedAt: "2026-10-13T08:00:00+07:00",
+        }),
+        ticket({
+          ticketId: "CUR-2",
+          riskBand: "LOW",
+          status: "DITERIMA",
+          createdAt: "2026-10-17T08:00:00+07:00",
+        }),
+        // Previous 7 days (5..11 Oct WIB)
+        ticket({
+          ticketId: "PREV-1",
+          riskBand: "HIGH",
+          status: "SELESAI",
+          createdAt: "2026-10-05T08:00:00+07:00",
+          closedAt: "2026-10-10T08:00:00+07:00", // 5 days > HIGH target 3 days (breached)
+        }),
+      ],
+      now,
+      7,
+    );
+
+    expect(comparison.hasPreviousData).toBe(true);
+    const incoming = comparison.metrics.find((m) => m.key === "incoming");
+    const resolved = comparison.metrics.find((m) => m.key === "resolved");
+    const highRisk = comparison.metrics.find((m) => m.key === "highRisk");
+    const withinSla = comparison.metrics.find((m) => m.key === "withinSla");
+
+    expect(incoming).toMatchObject({ current: 2, previous: 1, delta: 1, deltaPercent: 100 });
+    expect(resolved).toMatchObject({ current: 1, previous: 1, delta: 0, deltaPercent: 0 });
+    expect(highRisk).toMatchObject({ current: 1, previous: 1, delta: 0 });
+    expect(withinSla).toMatchObject({ current: 1, previous: 0, delta: 1, deltaPercent: null });
   });
 });

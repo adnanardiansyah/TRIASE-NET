@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import { ArrowUpRight, BarChart3, ChevronDown, CircleHelp, FilePlus2, KeyRound, LayoutDashboard, ListFilter, LogOut, Menu, ScrollText, Search, ShieldCheck, Users, X, type LucideIcon } from "lucide-react";
 import type { SessionRole } from "@/lib/auth/jwt";
@@ -32,6 +32,8 @@ const nav: Record<SessionRole, { title: string; items: NavItem[] }[]> = {
 
 export type DashboardShellProps = { role: SessionRole; title: string; subtitle?: string; actions?: ReactNode; children: ReactNode };
 export interface SessionProfile { name: string; role: SessionRole; profile: { dutyStatus: string; categories: string[]; maxRisk: number; expiresAt: string | null } | null }
+const SessionProfileContext = createContext<SessionProfile | null>(null);
+export function useSessionProfile() { return useContext(SessionProfileContext); }
 
 export function DashboardShell({ role, title, subtitle, actions, children }: DashboardShellProps) {
   const pathname = usePathname();
@@ -121,8 +123,8 @@ export function DashboardShell({ role, title, subtitle, actions, children }: Das
         </div></div>
       </header>
       <main id="workspace-content" onPointerMove={moveDashboardCard} onPointerLeave={leaveDashboardCards} className="mx-auto max-w-[1520px] px-4 py-7 sm:px-7 lg:px-9 lg:py-8">
-        <header className="workspace-page-heading mb-7 flex flex-wrap items-end justify-between gap-4"><div className="min-w-0"><p className="eyebrow mb-2">{labels[role]}</p><h1 className="text-[25px] font-semibold leading-tight text-zinc-900">{title}</h1>{subtitle && <p className="mt-2 max-w-2xl text-[13px] leading-6 text-zinc-500">{subtitle}</p>}</div>{actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}</header>
-        {children}
+        <header className="workspace-page-heading mb-7 flex flex-wrap items-end justify-between gap-4"><div className="min-w-0"><p className="eyebrow mb-2">{labels[role]}</p><h1 className="font-semibold leading-tight text-zinc-900">{title}</h1>{subtitle && <p className="mt-2 max-w-2xl text-[14px] leading-6 text-zinc-600">{subtitle}</p>}</div>{actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}</header>
+        <SessionProfileContext.Provider value={profile}>{children}</SessionProfileContext.Provider>
       </main>
       <footer className="mx-4 flex flex-wrap justify-between gap-2 border-t border-zinc-200 py-5 text-xs text-zinc-400 sm:mx-7 lg:mx-9"><span>TRIASE-Net · Layanan aduan mahasiswa</span><span>Privasi pelapor, prioritas bersama.</span></footer>
     </div>

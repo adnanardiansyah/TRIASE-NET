@@ -16,7 +16,7 @@
 :root { color-scheme: light; --ink: #202824; --muted: #747c77; --line: #e5e9e6; --accent: #047857; }
 * { box-sizing: border-box; letter-spacing: 0; }
 html { scroll-padding-top: 90px; }
-body { margin: 0; background: #f7f9f8; color: var(--ink); font-family: "Segoe UI", ui-sans-serif, system-ui, -apple-system, sans-serif; }
+body { margin: 0; background: #f7f9f8; color: var(--ink); font-family: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 button:not(:disabled), select { cursor: pointer; }
 button, input, select, textarea { font: inherit; }

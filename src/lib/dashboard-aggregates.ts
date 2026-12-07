@@ -638,3 +638,211 @@ export function buildMahasiswaDashboard(tickets: SummaryTicket[]): MahasiswaDash
     })),
   };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Analitik lanjutan per role (tanpa mengubah definisi metrik dasar)         */
+/* -------------------------------------------------------------------------- */
+
+const WIB_OFFSET_MS = 7 * 3_600_000;
+
+export function formatCompactDuration(milliseconds: number | null): string {
+  if (milliseconds === null || !Number.isFinite(milliseconds) || milliseconds < 0) {
+    return "—";
+  }
+  if (milliseconds < 60_000) {
+    return "< 1 menit";
+  }
+  if (milliseconds < 3_600_000) {
+    return `${Math.max(1, Math.round(milliseconds / 60_000))} menit`;
+  }
+  if (milliseconds < DAY_MS) {
+    return `${(milliseconds / 3_600_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jam`;
+  }
+  return `${(milliseconds / DAY_MS).toLocaleString("id-ID", { maximumFractionDigits: 1 })} hari`;
+}
+
+export type DurationStats = {
+  count: number;
+  averageMs: number | null;
+  medianMs: number | null;
+  fastestMs: number | null;
+  slowestMs: number | null;
+};
+
+/** Statistik waktu penyelesaian aktual dari laporan berstatus SELESAI / DITUTUP. */
+export function buildDurationStats(tickets: SummaryTicket[]): DurationStats {
+  const durations = tickets
+    .filter((ticket) => ticket.status === "SELESAI" || ticket.status === "DITUTUP")
+    .map((ticket) => {
+      const created = new Date(ticket.createdAt).getTime();
+      const closed = new Date(ticket.closedAt ?? ticket.updatedAt).getTime();
+      return closed - created;
+    })
+    .filter((value) => Number.isFinite(value) && value >= 0)
+    .sort((a, b) => a - b);
+
+  if (durations.length === 0) {
+    return { count: 0, averageMs: null, medianMs: null, fastestMs: null, slowestMs: null };
+  }
+
+  const total = durations.reduce((sum, value) => sum + value, 0);
+  const middle = Math.floor(durations.length / 2);
+  const medianMs =
+    durations.length % 2 === 1
+      ? durations[middle]!
+      : (durations[middle - 1]! + durations[middle]!) / 2;
+
+  return {
+    count: durations.length,
+    averageMs: total / durations.length,
+    medianMs,
+    fastestMs: durations[0]!,
+    slowestMs: durations[durations.length - 1]!,
+  };
+}
+
+export type RiskResolutionStat = {
+  band: "HIGH" | "MEDIUM" | "LOW";
+  label: string;
+  totalTickets: number;
+  resolvedCount: number;
+  averageMs: number | null;
+  targetDays: number;
+  withinTarget: number;
+  withinTargetRate: number;
+};
+
+/** Performa rata-rata penyelesaian dan kepatuhan target SLA per tingkat risiko. */
+export function buildResolutionByRisk(tickets: SummaryTicket[]): RiskResolutionStat[] {
+  return (["HIGH", "MEDIUM", "LOW"] as const).map((band) => {
+    const inBand = tickets.filter((ticket) => (ticket.riskBand || "MEDIUM") === band);
+    const resolved = inBand.filter((ticket) => ticket.status === "SELESAI" || ticket.status === "DITUTUP");
+    const targetDays = SLA_TARGET_DAYS[band] ?? UNKNOWN_SLA_TARGET_DAYS;
+    const durations: number[] = [];
+    let withinTarget = 0;
+
+    for (const ticket of resolved) {
+      const created = new Date(ticket.createdAt).getTime();
+      const closed = new Date(ticket.closedAt ?? ticket.updatedAt).getTime();
+      const duration = closed - created;
+      if (!Number.isFinite(duration) || duration < 0) continue;
+      durations.push(duration);
+      if (duration <= targetDays * DAY_MS) {
+        withinTarget += 1;
+      }
+    }
+
+    return {
+      band,
+      label: formatRiskBand(band),
+      totalTickets: inBand.length,
+      resolvedCount: durations.length,
+      averageMs: durations.length ? durations.reduce((sum, value) => sum + value, 0) / durations.length : null,
+      targetDays,
+      withinTarget,
+      withinTargetRate: toPercent(withinTarget, durations.length),
+    };
+  });
+}
+
+export type PeriodComparisonMetric = {
+  key: "incoming" | "resolved" | "highRisk" | "withinSla";
+  label: string;
+  current: number;
+  previous: number;
+  delta: number;
+  deltaPercent: number | null;
+};
+
+export type PeriodComparison = {
+  periodDays: number;
+  currentLabel: string;
+  previousLabel: string;
+  hasPreviousData: boolean;
+  metrics: PeriodComparisonMetric[];
+};
+
+/**
+ * Perbandingan metrik periode berjalan vs periode sebelumnya yang setara (tanggal WIB).
+ *
+ * Hanya memakai timestamp aktual tiket tanpa data sintetis.
+ */
+export function buildPeriodComparison(
+  tickets: SummaryTicket[],
+  now: Date = new Date(),
+  periodDays = 30,
+): PeriodComparison {
+  const days = Math.max(1, Math.round(periodDays));
+  const nowMs = Number.isFinite(now.getTime()) ? now.getTime() : Date.now();
+  const todayStartWib = Math.floor((nowMs + WIB_OFFSET_MS) / DAY_MS) * DAY_MS - WIB_OFFSET_MS;
+  const currentStart = todayStartWib - (days - 1) * DAY_MS;
+  const previousStart = currentStart - days * DAY_MS;
+
+  const counts = {
+    incoming: { current: 0, previous: 0 },
+    resolved: { current: 0, previous: 0 },
+    highRisk: { current: 0, previous: 0 },
+    withinSla: { current: 0, previous: 0 },
+  };
+
+  for (const ticket of tickets) {
+    const createdMs = new Date(ticket.createdAt).getTime();
+    if (Number.isFinite(createdMs)) {
+      if (createdMs >= currentStart && createdMs <= nowMs) {
+        counts.incoming.current += 1;
+        if (ticket.riskBand === "HIGH") counts.highRisk.current += 1;
+      } else if (createdMs >= previousStart && createdMs < currentStart) {
+        counts.incoming.previous += 1;
+        if (ticket.riskBand === "HIGH") counts.highRisk.previous += 1;
+      }
+    }
+
+    if (ticket.status === "SELESAI" || ticket.status === "DITUTUP") {
+      const closedMs = new Date(ticket.closedAt ?? ticket.updatedAt).getTime();
+      if (!Number.isFinite(closedMs)) continue;
+      const targetDays = SLA_TARGET_DAYS[ticket.riskBand] ?? UNKNOWN_SLA_TARGET_DAYS;
+      const onTime = Number.isFinite(createdMs) && closedMs >= createdMs && closedMs - createdMs <= targetDays * DAY_MS;
+
+      if (closedMs >= currentStart && closedMs <= nowMs) {
+        counts.resolved.current += 1;
+        if (onTime) counts.withinSla.current += 1;
+      } else if (closedMs >= previousStart && closedMs < currentStart) {
+        counts.resolved.previous += 1;
+        if (onTime) counts.withinSla.previous += 1;
+      }
+    }
+  }
+
+  const makeMetric = (
+    key: PeriodComparisonMetric["key"],
+    label: string,
+  ): PeriodComparisonMetric => {
+    const { current, previous } = counts[key];
+    const delta = current - previous;
+    return {
+      key,
+      label,
+      current,
+      previous,
+      delta,
+      deltaPercent: previous > 0 ? Math.round((delta / previous) * 100) : null,
+    };
+  };
+
+  const metrics: PeriodComparisonMetric[] = [
+    makeMetric("incoming", "Laporan masuk"),
+    makeMetric("resolved", "Laporan selesai"),
+    makeMetric("highRisk", "Risiko tinggi"),
+    makeMetric("withinSla", "Selesai tepat waktu"),
+  ];
+
+  const hasPreviousData = metrics.some((item) => item.previous > 0);
+
+  return {
+    periodDays: days,
+    currentLabel: `${days} hari terakhir`,
+    previousLabel: `${days} hari sebelumnya`,
+    hasPreviousData,
+    metrics,
+  };
+}

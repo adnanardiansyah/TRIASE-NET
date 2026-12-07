@@ -1,78 +1,45 @@
 /**
  * Membuat atau merotasi peran LOGIN untuk setiap peran hak NOLOGIN.
  *
- * Jalankan sekali per lingkungan, SETELAH `npm run db:migrate` sampai
- * migrasi 0031 terpasang:
+ * Jalankan setelah migrasi sampai 0023:
  *
- *     $env:DATABASE_ADMIN_URL = "postgresql://postgres:...@localhost:5432/triase_net"
- *     $env:TRIASE_APP_PASSWORD = "..."
- *     $env:TRIASE_DDL_PASSWORD = "..."
- *     $env:TRIASE_VERIFY_PASSWORD = "..."
- *     $env:TRIASE_RETENTION_PASSWORD = "..."
- *     npm run db:roles
+ *   npm run db:roles
  *
- * Kenapa peran LOGIN dibuat di sini, bukan di migrasi:
- *   - Kata sandi tidak boleh pernah masuk ke berkas yang di-commit.
- *   - Migrasi bersifat deklaratif dan tidak bergantung pada environment.
- *   - Peran LOGIN bisa dirotasi tanpa menyentuh skema.
+ * Environment yang diperlukan:
+ *   DATABASE_ADMIN_URL
+ *   TRIASE_APP_PASSWORD
+ *   TRIASE_DDL_PASSWORD
+ *   TRIASE_VERIFY_PASSWORD
+ *   TRIASE_RETENTION_PASSWORD
  *
- * KONEKSI YANG DIGUNAKAN
- *   Skrip ini memerlukan hak admin (CREATEROLE), karena ia membuat peran.
- *   `DATABASE_MIGRATION_URL` sengaja TIDAK dipakai: migrasi berjalan
- *   sebagai `triase_ddl_login`, yang memang tidak boleh memegang
- *   CREATEROLE. Campur keduanya akan membuat hasil terlihat berhasil di
- *   localhost lalu gagal di CI, atau sebaliknya.
+ * Perhatian:
+ *   - DATABASE_ADMIN_URL harus menunjuk database target yang benar.
+ *   - Koneksi harus memiliki hak CREATEROLE.
+ *   - Jangan menggunakan DATABASE_URL sebagai koneksi admin.
  *
- * KONSEKUENSI UNTUK DATABASE BARU
- *   Migrasi 0024 dan 0031 memberikan keanggotaan bagi peran LOGIN yang
- *   belum ada, dan blok PENEGAKEN-nya akan gagal dengan pesan jelas.
- *   Jadi pada database baru urutannya adalah:
+ * Urutan bootstrap database baru:
+ *   1. Migrasi sampai 0023 menggunakan koneksi admin.
+ *   2. Jalankan script ini untuk membuat role LOGIN.
+ *   3. Lanjutkan migrasi berikutnya menggunakan koneksi migrasi.
  *
- *       1. db:migrate dengan admin  -> sampai 0023 (peran hak tercipta)
- *       2. db:roles                 -> peran LOGIN tercipta
- *       3. db:migrate dengan admin  -> 0024 ke atas (membership terpenuhi)
- *
- *   Jalankan `npm run db:migrate -- --to 0023` untuk langkah pertama.
- *   Kegagalan pada langkah 1-2 itu disengaja: konfigurasi hak akses
- *   setengah jadi lebih berbahaya daripada tidak terkonfigurasi sama sekali.
- *
- * KONSEKUENSI UNTUK VERIFIKASI
- *   `triase_verify_login` adalah anggota TIGA peran sekaligus:
- *   `triase_app` (untuk menguji RLS), `triase_auditor` (untuk rantai
- *   audit), dan `triase_fixture` (untuk menyiapkan data fixture).
- *   Ketiganya adalah peran hak yang tidak simetris, jadi skrip ini
- *   mendukung lebih dari satu group per peran.
- *
- * Keamanan:
- *   - Kata sandi di-set dengan `password_encryption = scram-sha-256`,
- *     bukan md5, apa pun `password_encryption` bawaan server.
- *   - Peran dibuat dengan `NOSUPERUSER NOCREATEDB NOCREATEROLE
- *     NOBYPASSRLS NOREPLICATION`, sehingga tidak ada eskalasi tak
- *     terduga. `NOBYPASSRLS` adalah pengaman utama: tanpa itu, peran
- *     login bisa melewati seluruh kebijakan RLS yang baru saja dibangun.
- *   - `INHERIT` (bukan NOINHERIT) dipakai secara sengaja. Keanggotaan
- *     harus langsung berlaku supaya aplikasi cukup terhubung dengan
- *     `DATABASE_URL` tanpa harus `SET ROLE` di setiap koneksi. Pemisahan
- *     yang dijaga adalah peran hak mana yang diwarisi, bukan apakah
- *     pewarisan terjadi.
- *   - Keanggotaan DITARIK ULANG sebelum diberikan ulang, supaya rotasi
- *     tidak meninggalkan jalur lama yang tidak disadari. Membership
- *     dipanggil eksplisit oleh migrasi, jadi_play aman untuk diulang.
- *   - Skrip menolak jalan bila target database adalah `postgres`,
- *     `template0`, atau `template1`.
+ * Keanggotaan triase_fixture diberikan oleh migrasi 0031.
+ * Script ini sengaja tidak mencabut keanggotaan tersebut.
  */
-
-import { loadEnvFiles, requireEnv } from "./lib/env.js";
 
 import { Client } from "pg";
 
+import { loadEnvFiles, requireEnv } from "./lib/env.js";
+
 loadEnvFiles();
 
+const FORBIDDEN_DATABASES = new Set([
+  "postgres",
+  "template0",
+  "template1",
+]);
+
 /**
- * Satu peran LOGIN dan peran-peran hak yang diwarisinya.
- *
- * `groups` berisi satu atau beberapa. Hanya `triase_verify_login` yang
- * punya lebih dari satu, dan itu memang dibutuhkan oleh skrip verifikasi.
+ * Satu role LOGIN dan role hak yang diwarisinya.
  */
 const PAIRS = [
   {
@@ -91,7 +58,7 @@ const PAIRS = [
   },
   {
     login: "triase_verify_login",
-    groups: ["triase_app", "triase_auditor", "triase_fixture"],
+    groups: ["triase_app", "triase_auditor"],
     urlVar: "DATABASE_VERIFY_URL",
     purpose: "skrip verifikasi keamanan (npm run db:verify)",
     envVar: "TRIASE_VERIFY_PASSWORD",
@@ -105,7 +72,18 @@ const PAIRS = [
   },
 ] as const;
 
-const FORBIDDEN_DATABASES = new Set(["postgres", "template0", "template1"]);
+/**
+ * Role yang boleh dikelola oleh script ini.
+ *
+ * triase_fixture sengaja tidak dimasukkan.
+ * Role tersebut dikelola oleh migrasi 0031.
+ */
+const MANAGED_GROUPS = [
+  "triase_app",
+  "triase_auditor",
+  "triase_maintenance",
+  "triase_migrator",
+] as const;
 
 function quoteIdent(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
@@ -115,133 +93,222 @@ function quoteLiteral(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
-/** Nama peran divalidasi sebelum dipakai di SQL apa pun. */
-function assertValidRoleName(name: string, label: string): void {
+function assertValidRoleName(
+  name: string,
+  label: string,
+): void {
   if (!/^[a-z_][a-z0-9_]*$/.test(name)) {
-    throw new Error(`${label} tidak valid: ${name}`);
+    throw new Error(
+      `${label} tidak valid: ${name}`,
+    );
   }
 }
 
 async function main(): Promise<void> {
+  // Mendukung pemrosesan satu role menggunakan --only.
   const onlyIndex = process.argv.indexOf("--only");
-  const only = onlyIndex >= 0 ? process.argv[onlyIndex + 1] : undefined;
-  if (onlyIndex >= 0 && !PAIRS.some((pair) => pair.login === only)) {
-    throw new Error(`Nilai --only harus salah satu dari: ${PAIRS.map((pair) => pair.login).join(", ")}`);
-  }
-  const selected = only ? PAIRS.filter((pair) => pair.login === only) : PAIRS;
-  for (const pair of selected) {
-    if ((process.env[pair.envVar]?.length ?? 0) < 16) {
-      throw new Error(`${pair.envVar} wajib diisi dengan password pilihan Anda (minimal 16 karakter).`);
+
+  let only: string | undefined;
+
+  if (onlyIndex >= 0) {
+    only = process.argv[onlyIndex + 1];
+
+    if (!only || only.startsWith("--")) {
+      throw new Error(
+        "--only membutuhkan nama role LOGIN.",
+      );
+    }
+
+    if (!PAIRS.some((pair) => pair.login === only)) {
+      throw new Error(
+        `Nilai --only harus salah satu dari:\n` +
+          PAIRS.map((pair) => `  - ${pair.login}`).join("\n"),
+      );
     }
   }
+
+  const selected = only
+    ? PAIRS.filter((pair) => pair.login === only)
+    : PAIRS;
+
+  // Validasi semua password sebelum terhubung ke database.
+  for (const pair of selected) {
+    const password = process.env[pair.envVar];
+
+    if (!password || password.length < 16) {
+      throw new Error(
+        `${pair.envVar} wajib diisi dengan password pilihan Anda ` +
+          "(minimal 16 karakter).",
+      );
+    }
+  }
+
   const connectionString = requireEnv(
     "DATABASE_ADMIN_URL",
-    "koneksi admin (CREATEROLE) untuk membuat dan merotasi peran LOGIN",
+    "koneksi admin (CREATEROLE) untuk membuat dan merotasi role LOGIN",
   );
 
-  const client = new Client({ connectionString });
+  const client = new Client({
+    connectionString,
+  });
+
   await client.connect();
 
+  let transactionStarted = false;
+
   try {
+    // Periksa database dan hak admin terlebih dahulu.
     const dbInfo = await client.query<{
       current_database: string;
+      current_user: string;
       has_admin: boolean;
     }>(
-      `SELECT current_database() AS current_database,
-              (SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = current_user) AS has_admin`,
+      `
+        SELECT
+          current_database() AS current_database,
+          current_user AS current_user,
+          (
+            SELECT rolsuper OR rolcreaterole
+            FROM pg_roles
+            WHERE rolname = current_user
+          ) AS has_admin
+      `,
     );
-    const currentDatabase = dbInfo.rows[0]?.current_database ?? "";
+
+    const currentDatabase =
+      dbInfo.rows[0]?.current_database ?? "";
+
+    const currentUser =
+      dbInfo.rows[0]?.current_user ?? "?";
 
     if (FORBIDDEN_DATABASES.has(currentDatabase)) {
       throw new Error(
         `Menolak menjalankan di database "${currentDatabase}". ` +
-          `Skrip ini hanya boleh dijalankan pada database aplikasi.`,
+          "Script ini hanya boleh dijalankan pada database aplikasi.",
       );
     }
 
-    // Kegagalan hak di sini akan muncul sebagai "permission denied for
-    // role" yang membingungkan 10 baris kemudian, jadi dicek lebih dulu.
     if (dbInfo.rows[0]?.has_admin !== true) {
       throw new Error(
-        `Pengguna "${client.user ?? "?"}" tidak punya SUPERUSER atau CREATEROLE. ` +
-          `DATABASE_ADMIN_URL harus menunjuk kredensial admin, bukan triase_ddl_login.`,
+        `Pengguna "${currentUser}" tidak memiliki SUPERUSER atau CREATEROLE.\n` +
+          "DATABASE_ADMIN_URL harus menunjuk kredensial admin, " +
+          "bukan triase_ddl_login.",
       );
     }
 
-    // SCRAM untuk sesi ini juga, supaya kata sandi baru tidak pernah
-    // tersimpan apa adanya.
-    await client.query("SET password_encryption = 'scram-sha-256'");
-
-    const created: string[] = [];
-    const rotated: string[] = [];
-
+    // Pastikan semua role hak sudah dibuat oleh migrasi sebelumnya.
     for (const pair of selected) {
-      assertValidRoleName(pair.login, "Nama peran LOGIN");
-
-      const password = process.env[pair.envVar];
-
-      if (!password || password.length < 16) {
-        throw new Error(
-          `${pair.envVar} belum disetel atau terlalu pendek (minimal 16 karakter).\n` +
-            `  Peran "${pair.login}" dipakai untuk: ${pair.purpose}`,
-        );
-      }
-
       for (const group of pair.groups) {
-        assertValidRoleName(group, "Nama peran hak");
+        assertValidRoleName(group, "Nama role hak");
 
         const groupCheck = await client.query(
-          "SELECT 1 FROM pg_roles WHERE rolname = $1 AND NOT rolcanlogin",
+          `
+            SELECT 1
+            FROM pg_roles
+            WHERE rolname = $1
+              AND NOT rolcanlogin
+          `,
           [group],
         );
 
         if (groupCheck.rowCount === 0) {
           throw new Error(
-            `Peran hak "${group}" belum ada atau bisa login.\n` +
-              `  Jalankan migrasi sampai 0031 terlebih dahulu: npm run db:migrate -- --to 0031`,
+            `Role hak "${group}" belum ada atau masih bisa LOGIN.\n` +
+              "Pastikan migrasi database sudah berjalan sampai 0023.",
           );
         }
       }
+    }
 
-      const exists = await client.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [
+    // Pastikan role yang akan dicabut memang tersedia.
+    for (const group of MANAGED_GROUPS) {
+      assertValidRoleName(group, "Nama role hak");
+
+      const groupCheck = await client.query(
+        "SELECT 1 FROM pg_roles WHERE rolname = $1",
+        [group],
+      );
+
+      if (groupCheck.rowCount === 0) {
+        throw new Error(
+          `Role "${group}" belum tersedia. ` +
+            "Periksa hasil migrasi sampai 0023.",
+        );
+      }
+    }
+
+    // Mulai transaksi agar provisioning tidak setengah jalan.
+    await client.query("BEGIN");
+    transactionStarted = true;
+
+    // Gunakan SCRAM untuk password role yang dibuat atau dirotasi.
+    await client.query(
+      "SET LOCAL password_encryption = 'scram-sha-256'",
+    );
+
+    const created: string[] = [];
+    const rotated: string[] = [];
+
+    for (const pair of selected) {
+      assertValidRoleName(
         pair.login,
-      ]);
+        "Nama role LOGIN",
+      );
 
-      // CREATE ROLE tidak menerima parameter untuk password, jadi
-      // pernyataan harus dirakit. Nama peran sudah divalidasi di atas
-      // sehingga tidak ada injeksi lewat nama peran.
+      const password = process.env[pair.envVar];
+
+      if (!password || password.length < 16) {
+        throw new Error(
+          `${pair.envVar} belum disetel atau terlalu pendek.`,
+        );
+      }
+
+      const exists = await client.query(
+        "SELECT 1 FROM pg_roles WHERE rolname = $1",
+        [pair.login],
+      );
+
       if (exists.rowCount === 0) {
         await client.query(
           `CREATE ROLE ${quoteIdent(pair.login)} ` +
-            `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION INHERIT ` +
+            "LOGIN " +
+            "NOSUPERUSER " +
+            "NOCREATEDB " +
+            "NOCREATEROLE " +
+            "NOBYPASSRLS " +
+            "NOREPLICATION " +
+            "INHERIT " +
             `PASSWORD ${quoteLiteral(password)}`,
         );
+
         created.push(pair.login);
       } else {
-        // Peran sudah ada: rotasi kata sandinya agar tetap sinkron.
         await client.query(
           `ALTER ROLE ${quoteIdent(pair.login)} ` +
-            `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION INHERIT ` +
+            "LOGIN " +
+            "NOSUPERUSER " +
+            "NOCREATEDB " +
+            "NOCREATEROLE " +
+            "NOBYPASSRLS " +
+            "NOREPLICATION " +
+            "INHERIT " +
             `PASSWORD ${quoteLiteral(password)}`,
         );
+
         rotated.push(pair.login);
       }
 
-      // Tarik semua keanggotaan peran hak yang diketahui skrip ini,
-      // lalu pasang kembali yang benar. Ini membuat rotasi tidak
-      // menyisakan jalur lama.
-      for (const group of [
-        "triase_app",
-        "triase_auditor",
-        "triase_maintenance",
-        "triase_migrator",
-        "triase_fixture",
-      ]) {
+      // Cabut keanggotaan role yang dikelola script ini.
+      //
+      // Jangan tambahkan triase_fixture di sini.
+      // Keanggotaan triase_fixture diberikan oleh migrasi 0031.
+      for (const group of MANAGED_GROUPS) {
         await client.query(
           `REVOKE ${quoteIdent(group)} FROM ${quoteIdent(pair.login)}`,
         );
       }
 
+      // Berikan kembali keanggotaan yang sesuai.
       for (const group of pair.groups) {
         await client.query(
           `GRANT ${quoteIdent(group)} TO ${quoteIdent(pair.login)}`,
@@ -249,19 +316,45 @@ async function main(): Promise<void> {
       }
 
       process.stdout.write(
-        `  [ok] ${pair.login} -> ${pair.groups.join(", ")}  (${pair.purpose})\n`,
+        `  [ok] ${pair.login} -> ${pair.groups.join(", ")} ` +
+          `(${pair.purpose})\n`,
       );
     }
 
+    // Semua operasi berhasil, simpan perubahan.
+    await client.query("COMMIT");
+    transactionStarted = false;
+
     process.stdout.write(
-      `\nSelesai. ${created.length} peran dibuat, ${rotated.length} kata sandi dirotasi.\n` +
-        `Isi nilai berikut di .env.local:\n` +
-        selected.map(
-          (p) =>
-            `  ${p.urlVar} untuk ${p.purpose}: postgresql://${p.login}:<password>@localhost:5432/${currentDatabase}`,
-        ).join("\n") +
+      `\nSelesai.\n` +
+        `  Role baru dibuat       : ${created.length}\n` +
+        `  Password dirotasi      : ${rotated.length}\n` +
+        `  Database               : ${currentDatabase}\n\n` +
+        "Variabel koneksi yang perlu dikonfigurasi:\n" +
+        selected
+          .map(
+            (pair) =>
+              `  ${pair.urlVar} -> ${pair.login} (${pair.purpose})`,
+          )
+          .join("\n") +
         "\n",
     );
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        process.stderr.write(
+          `[db:roles] rollback gagal: ${
+            rollbackError instanceof Error
+              ? rollbackError.message
+              : String(rollbackError)
+          }\n`,
+        );
+      }
+    }
+
+    throw error;
   } finally {
     await client.end();
   }
@@ -269,7 +362,12 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   process.stderr.write(
-    `[db:roles] gagal: ${error instanceof Error ? error.message : String(error)}\n`,
+    `[db:roles] gagal: ${
+      error instanceof Error
+        ? error.message
+        : String(error)
+    }\n`,
   );
+
   process.exitCode = 1;
 });
