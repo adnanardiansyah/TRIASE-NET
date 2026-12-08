@@ -13,9 +13,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ tic
     if (!id.success) throw new ApiError(404, "Lampiran tidak ditemukan.");
     const file = await downloadEvidence(session, request.headers.get("user-agent") ?? "", readTicketCode(params.ticket), id.data);
     const name = encodeURIComponent(file.name).replace(/['()*]/g, (value) => `%${value.charCodeAt(0).toString(16).toUpperCase()}`);
+    const ext = ({ "application/pdf": "pdf", "image/png": "png", "image/webp": "webp", "image/jpeg": "jpg", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" } as Record<string, string>)[file.mimeType] ?? "bin";
     return new NextResponse(new Uint8Array(file.data), { headers: {
       "Content-Type": file.mimeType,
-      "Content-Disposition": `attachment; filename="bukti.${file.mimeType === "application/pdf" ? "pdf" : file.mimeType === "image/png" ? "png" : file.mimeType === "image/webp" ? "webp" : "jpg"}"; filename*=UTF-8''${name}`,
+      "Content-Disposition": `attachment; filename="bukti.${ext}"; filename*=UTF-8''${name}`,
       "Content-Length": String(file.data.length), "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
     } });
   } catch (error) { return apiErrorResponse(error); }

@@ -21,7 +21,14 @@ describe("evidence validation", () => {
     expect(() => prepareEvidence(Array(4).fill(pdf))).toThrow();
     const big = Buffer.alloc(MAX_EVIDENCE_BYTES + 1); big.write("%PDF-");
     expect(() => prepareEvidence([{ ...pdf, base64: big.toString("base64") }])).toThrow();
-    const medium = Buffer.alloc(800_000); medium.write("%PDF-");
+    const medium = Buffer.alloc(Math.ceil((MAX_EVIDENCE_BYTES * 2) / 3) + 1024); medium.write("%PDF-");
     expect(() => prepareEvidence(Array(3).fill({ ...pdf, base64: medium.toString("base64") }))).toThrow();
+  });
+
+  it("accepts supported video signatures", () => {
+    const mp4 = Buffer.alloc(32); mp4.write("ftyp", 4); mp4.write("isom", 8);
+    const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x00, 0x01, 0x02, 0x03]);
+    expect(prepareEvidence([{ name: "rekaman.mp4", mimeType: "video/mp4", base64: mp4.toString("base64") }])[0]?.name).toMatch(/\.mp4$/);
+    expect(prepareEvidence([{ name: "rekaman.webm", mimeType: "video/webm", base64: webm.toString("base64") }])[0]?.name).toMatch(/\.webm$/);
   });
 });

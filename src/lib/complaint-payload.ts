@@ -2,10 +2,10 @@ import { z } from "zod";
 import { ADUAN_CATEGORY, PERSONAL_SAFETY_CATEGORIES, type AduanCategory } from "./domain/enums";
 
 export const MAX_EVIDENCE_FILES = 3;
-export const MAX_EVIDENCE_BYTES = 1024 * 1024;
-export const MAX_TOTAL_EVIDENCE_BYTES = 2 * 1024 * 1024;
-export const CREATE_TICKET_MAX_BYTES = 3_000_000;
-export const EVIDENCE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
+export const MAX_EVIDENCE_BYTES = 15 * 1024 * 1024;
+export const MAX_TOTAL_EVIDENCE_BYTES = 30 * 1024 * 1024;
+export const CREATE_TICKET_MAX_BYTES = 45_000_000;
+export const EVIDENCE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf", "video/mp4", "video/webm", "video/quicktime"] as const;
 
 export function complaintKind(category: AduanCategory) {
   if (category === "KEBERSAMAAN" || PERSONAL_SAFETY_CATEGORIES.some((value) => value === category)) return "PERSONAL";

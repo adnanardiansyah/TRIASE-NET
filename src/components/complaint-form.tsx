@@ -1,13 +1,17 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardCheck, Copy, FilePlus2, Fingerprint, Loader2, LockKeyhole, MapPin, MessageSquareText, Paperclip, Send, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardCheck, Copy, FilePlus2, Film, Fingerprint, Loader2, LockKeyhole, MapPin, MessageSquareText, Paperclip, Send, Users, X } from "lucide-react";
 import { DashboardShell } from "./dashboard-shell";
 import { RiskPill } from "./dashboard/pill";
 import { ADUAN_CATEGORY, type AduanCategory } from "@/lib/domain/enums";
 import { formatRiskBand, formatTicketCategory } from "@/lib/dashboard-aggregates";
 import { complaintKind, complaintDetailRows, createComplaintSchema, detailsForCategory, EVIDENCE_MIME_TYPES, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_FILES, MAX_TOTAL_EVIDENCE_BYTES, type ComplaintDetails, type CreateComplaintInput, type EvidenceInput } from "@/lib/complaint-payload";
+
+const mb = (bytes: number) => Math.round(bytes / (1024 * 1024));
+const sizeLabel = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
+const kindLabel = (mime: string) => mime === "application/pdf" ? "PDF" : mime.startsWith("video/") ? "Video" : "Gambar";
 
 function FormSection({ title, note, icon, children }: { title: string; note?: string; icon: ReactNode; children: ReactNode }) {
   return <fieldset className="min-w-0 space-y-5 border-b border-zinc-200 pb-7"><legend className="mb-2 flex items-center gap-2 text-sm font-semibold text-emerald-900">{icon}{title}</legend>{note && <p className="text-xs leading-6 text-zinc-500">{note}</p>}{children}</fieldset>;
@@ -43,12 +47,12 @@ export function ComplaintForm() {
     setCategory(value); setDetails((current) => detailsForCategory(value, current)); setError("");
   }
   async function addFiles(selected: FileList | null) {
-    if (!selected || reading) return;
-    const added = Array.from(selected);
-    if (files.length + added.length > MAX_EVIDENCE_FILES) { setError("Lampiran maksimal 3 file."); return; }
-    if (added.some((file) => file.size < 1 || file.size > MAX_EVIDENCE_BYTES || !EVIDENCE_MIME_TYPES.some((type) => type === file.type))) { setError("Pilih JPG, PNG, WEBP, atau PDF berukuran maksimal 1 MB per file."); return; }
-    if ([...files, ...added].reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_EVIDENCE_BYTES) { setError("Total ukuran lampiran maksimal 2 MB."); return; }
-    setReading(true); setError("");
+    if (!selected?.length) return;
+    setError(""); setReading(true);
+    const added = [...selected];
+    if (files.length + added.length > MAX_EVIDENCE_FILES) { setError(`Lampiran maksimal ${MAX_EVIDENCE_FILES} file.`); setReading(false); return; }
+    if (added.some((file) => file.size < 1 || file.size > MAX_EVIDENCE_BYTES || !EVIDENCE_MIME_TYPES.some((type) => type === file.type))) { setError(`Pilih gambar, video MP4/WEBM/MOV, atau PDF berukuran maksimal ${mb(MAX_EVIDENCE_BYTES)} MB per file.`); setReading(false); return; }
+    if ([...files, ...added].reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_EVIDENCE_BYTES) { setError(`Total ukuran lampiran maksimal ${mb(MAX_TOTAL_EVIDENCE_BYTES)} MB.`); setReading(false); return; }
     try {
       const encoded = await Promise.all(added.map((file) => new Promise<SelectedEvidence>((resolve, reject) => {
         const reader = new FileReader();
@@ -104,7 +108,7 @@ export function ComplaintForm() {
       <div className="mt-6 border-y border-zinc-200 py-5"><p className="text-xs font-semibold text-emerald-700">{formatTicketCategory(review.category)}</p><h3 className="mt-2 break-words text-lg font-semibold">{review.subject}</h3></div>
       <h3 className="mt-5 text-sm font-semibold">Kronologi kejadian</h3><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-8 text-zinc-600">{review.body}</p>
       <dl className="mt-6 grid gap-5 border-y border-zinc-200 py-5 sm:grid-cols-2">{complaintDetailRows(review.details).map((row) => <div key={row.label} className="min-w-0"><dt className="text-xs font-semibold">{row.label}</dt><dd className="mt-2 whitespace-pre-wrap break-words text-xs leading-7 text-zinc-600">{row.value}</dd></div>)}</dl>
-      <div className="mt-5"><h3 className="text-xs font-semibold">Bukti pendukung</h3>{files.length ? <ul className="mt-3 space-y-2 text-xs text-zinc-600">{files.map((file, index) => <li className="break-words" key={`${file.name}-${index}`}>{file.name} · {Math.ceil(file.size / 1024)} KB</li>)}</ul> : <p className="mt-2 text-xs text-zinc-500">Tidak ada lampiran.</p>}</div>
+      <div className="mt-5"><h3 className="text-xs font-semibold">Bukti pendukung</h3>{files.length ? <ul className="mt-3 space-y-2 text-xs text-zinc-600">{files.map((file, index) => <li className="break-words" key={`${file.name}-${index}`}>{file.name} · {kindLabel(file.mimeType)} · {sizeLabel(file.size)}</li>)}</ul> : <p className="mt-2 text-xs text-zinc-500">Tidak ada lampiran.</p>}</div>
       <div className="mt-7 flex flex-wrap justify-between gap-3"><button type="button" disabled={pending} className="ui-btn" onClick={() => { setReview(null); setError(""); }}><ArrowLeft size={15} />Kembali mengubah</button><button type="button" disabled={pending} className="ui-btn ui-btn-primary" onClick={() => void submit()}>{pending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}{pending ? "Mengirim aduan..." : "Kirim aduan"}</button></div>
     </section> : <div className="grid items-start gap-9 border-t border-zinc-200 pt-7 lg:grid-cols-[minmax(0,1.5fr)_minmax(240px,.65fr)]">
       <form onSubmit={reviewComplaint} className="min-w-0 space-y-7" aria-busy={reading}>
@@ -126,9 +130,9 @@ export function ComplaintForm() {
           <div><label htmlFor="complaint-reported" className="ui-label">Pihak terlapor / ciri yang diketahui (opsional)</label><textarea id="complaint-reported" className="ui-input resize-y" rows={2} maxLength={500} value={details.reportedParty ?? ""} onChange={(event) => setDetail("reportedParty", event.target.value)} placeholder="Sebutkan jika diketahui; boleh dikosongkan" /></div>
           <div><label htmlFor="complaint-witnesses" className="ui-label">Saksi / informasi pendukung (opsional)</label><textarea id="complaint-witnesses" className="ui-input resize-y" rows={2} maxLength={500} value={details.witnesses ?? ""} onChange={(event) => setDetail("witnesses", event.target.value)} placeholder="Informasi saksi yang relevan, jika ada" /></div>
         </FormSection>}
-        <FormSection title="Bukti pendukung" icon={<Paperclip size={17} aria-hidden="true" />} note="Opsional. JPG, PNG, WEBP, atau PDF. Maksimal 3 file, 1 MB per file, dan total 2 MB.">
-          <div className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/40 p-5"><label htmlFor="complaint-evidence" className="ui-label">Tambahkan gambar atau dokumen</label><input id="complaint-evidence" type="file" multiple accept={EVIDENCE_MIME_TYPES.join(",")} disabled={reading || files.length >= MAX_EVIDENCE_FILES} className="block w-full min-w-0 text-xs text-zinc-600 file:mr-3 file:rounded-md file:border-0 file:bg-emerald-100 file:px-3 file:py-2 file:text-emerald-900" onChange={(event) => { void addFiles(event.target.files); event.target.value = ""; }} />{reading && <p role="status" className="mt-3 text-xs text-emerald-700">Membaca lampiran...</p>}</div>
-          {files.length > 0 && <ul className="space-y-2">{files.map((file, index) => <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-3"><div className="min-w-0"><p className="break-words text-xs font-medium text-zinc-700">{file.name}</p><p className="mt-1 text-xs text-zinc-500">{Math.ceil(file.size / 1024)} KB</p></div><button type="button" className="ui-icon shrink-0" disabled={reading} aria-label={`Hapus lampiran ${file.name}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}><X size={15} /></button></li>)}</ul>}
+        <FormSection title="Bukti pendukung" icon={<Paperclip size={17} aria-hidden="true" />} note={`Opsional. Gambar, video (MP4/WEBM/MOV), atau PDF. Maksimal ${MAX_EVIDENCE_FILES} file, ${mb(MAX_EVIDENCE_BYTES)} MB per file, total ${mb(MAX_TOTAL_EVIDENCE_BYTES)} MB.`}>
+          <div className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/40 p-5"><label htmlFor="complaint-evidence" className="ui-label">Tambahkan gambar, video, atau dokumen</label><input id="complaint-evidence" type="file" multiple accept={EVIDENCE_MIME_TYPES.join(",")} disabled={reading || files.length >= MAX_EVIDENCE_FILES} className="block w-full min-w-0 text-xs text-zinc-600 file:mr-3 file:rounded-md file:border-0 file:bg-emerald-100 file:px-3 file:py-2 file:text-emerald-900" onChange={(event) => { void addFiles(event.target.files); event.target.value = ""; }} />{reading && <p role="status" className="mt-3 flex items-center gap-2 text-xs text-emerald-700"><Loader2 size={13} className="animate-spin" />Membaca lampiran...</p>}</div>
+          {files.length > 0 && <ul className="space-y-2">{files.map((file, index) => <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-3"><div className="flex min-w-0 items-start gap-3">{file.mimeType.startsWith("video/") ? <Film size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-700" /> : <Paperclip size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-700" />}<div className="min-w-0"><p className="break-words text-xs font-medium text-zinc-700">{file.name}</p><p className="mt-1 text-xs text-zinc-500">{kindLabel(file.mimeType)} Â· {sizeLabel(file.size)}</p></div></div><button type="button" className="ui-icon shrink-0" disabled={reading} aria-label={`Hapus lampiran ${file.name}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}><X size={15} /></button></li>)}</ul>}
         </FormSection>
         <FormSection title="Harapan pelapor" icon={<MessageSquareText size={17} aria-hidden="true" />}>
           <div><label htmlFor="complaint-outcome" className="ui-label">Tindak lanjut yang diharapkan (opsional)</label><textarea id="complaint-outcome" className="ui-input resize-y leading-7" rows={3} maxLength={1500} value={details.expectedOutcome ?? ""} onChange={(event) => setDetail("expectedOutcome", event.target.value)} placeholder="Apa yang Anda harapkan dapat dibantu atau ditindaklanjuti?" /></div>
