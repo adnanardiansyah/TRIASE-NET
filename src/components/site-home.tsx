@@ -15,7 +15,6 @@ import { Reveal, RevealGroup } from "./reveal";
 import { LandingServiceContact } from "./landing-service-contact";
 import { LandingCategories } from "./landing-categories";
 import { PrivacyLayers3D } from "./privacy-layers-3d";
-import { PrivacyIllustration } from "./privacy-illustration";
 
 const navItems = [{ id: "layanan", label: "Layanan" }, { id: "alur", label: "Alur pengaduan" }, { id: "privasi", label: "Privasi" }, { id: "bantuan", label: "Bantuan" }];
 
