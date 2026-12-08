@@ -6,10 +6,12 @@ import { useEffect, useState, type ReactNode } from "react";
 const SPLASH_KEY = "triase-splash";
 
 /**
- * Splash hanya tampil sekali per sesi tab dan singkat (~0,95 dtk).
- * Pengunjung yang kembali langsung melihat hero.
- * Skrip kecil di <head> (layout.tsx) menandai html[data-splash="seen"]
- * sehingga CSS menyembunyikan splash sebelum hidrasi (tanpa kedip).
+ * Splash tampil sekali per sesi tab, total sekitar 1 detik:
+ * animasi masuk 450 ms, tampil, lalu memudar 300 ms (lihat splash.css).
+ * Penanda sesi disimpan SETELAH splash selesai, bukan di awal, supaya React
+ * Strict Mode di mode dev (efek dijalankan dua kali) tidak menyembunyikannya.
+ * Skrip kecil di <head> (layout.tsx) menandai html[data-splash="seen"] untuk
+ * pengunjung yang kembali, dan splash.css menyembunyikannya sebelum hidrasi.
  */
 export function HomeSplash({ children }: { children: ReactNode }) {
   const [visible, setVisible] = useState(true);
@@ -19,7 +21,6 @@ export function HomeSplash({ children }: { children: ReactNode }) {
     let seen = false;
     try {
       seen = sessionStorage.getItem(SPLASH_KEY) === "1";
-      sessionStorage.setItem(SPLASH_KEY, "1");
     } catch {
       // Storage diblokir: anggap belum pernah tampil.
     }
@@ -29,8 +30,11 @@ export function HomeSplash({ children }: { children: ReactNode }) {
     }
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const exitTimer = window.setTimeout(() => setLeaving(true), reducedMotion ? 100 : 600);
-    const removeTimer = window.setTimeout(() => setVisible(false), reducedMotion ? 180 : 950);
+    const exitTimer = window.setTimeout(() => setLeaving(true), reducedMotion ? 100 : 700);
+    const removeTimer = window.setTimeout(() => {
+      setVisible(false);
+      try { sessionStorage.setItem(SPLASH_KEY, "1"); } catch { /* abaikan */ }
+    }, reducedMotion ? 180 : 1_020);
     return () => {
       window.clearTimeout(exitTimer);
       window.clearTimeout(removeTimer);
@@ -45,12 +49,14 @@ export function HomeSplash({ children }: { children: ReactNode }) {
       <div className="home-splash-content">
         <div className="home-splash-mark-wrap">
           <div className="brand-logo home-splash-mark" role="img" aria-label="Logo TRIASE-Net">
+            {/* Gambar sumber dipotong CSS (lebar 246% dari kotak 100-112px),
+                jadi lebar tampilnya sekitar 250-280px, bukan 160-220px. */}
             <Image
               src="/images/triase-student-services.png"
               alt=""
               width={1536}
               height={1024}
-              sizes="(max-width: 640px) 160px, 220px"
+              sizes="(max-width: 480px) 250px, 280px"
               priority
               className="brand-logo-art"
             />

@@ -1,0 +1,22 @@
+/* Letakkan di src/app/landing-enhancements.css, lalu di globals.css tambahkan
+   (setelah @import "./splash.css";):
+   @import "./landing-enhancements.css";
+   Untuk membatalkan 3D hero cukup hapus bagian "Hero 3D" di bawah. */
+
+/* Splash: sembunyikan untuk sesi yang sudah melihatnya.
+   !important dipakai karena splash.css tidak berada di @layer, sedangkan aturan
+   biasa kalah dari gaya tanpa layer, apa pun spesifisitasnya. */
+html[data-splash="seen"] .home-splash { display: none !important; }
+
+/* Hero 3D */
+.landing-hero-visual-shift,
+.landing-hero-scene { transform-style: preserve-3d; }
+
+/* `translate` adalah properti terpisah dari `transform`, jadi animasi transform
+   yang sudah ada pada kartu-kartu ini tidak terganggu. */
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .landing-hero-backplate { translate: 0 0 -36px; }
+  .landing-hero-float-identity { translate: 0 0 72px; }
+  .landing-hero-float-access { translate: 0 0 54px; }
+  .landing-hero-orbit-point { translate: 0 0 30px; }
+}

@@ -1,23 +1,68 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { div as MotionDiv } from "motion/react-m";
-import { useScroll, useSpring, useTransform } from "motion/react";
+import { useMotionValue, useScroll, useSpring, useTransform } from "motion/react";
 import { ArrowRight, Check, FileText, Fingerprint, LockKeyhole, ShieldCheck } from "lucide-react";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 
-/** Ilustrasi UI dekoratif; seluruh status di dalamnya menjelaskan alur, bukan tiket nyata. */
+/**
+ * Ilustrasi UI dekoratif; seluruh status di dalamnya menjelaskan alur, bukan tiket nyata.
+ *
+ * Tambahan interaksi (markup di bawah tidak diubah):
+ * - Adegan miring ke arah kursor (hanya mouse) dengan spring.
+ * - Saat halaman di-scroll, adegan berputar pelan menjauh.
+ * Kedalaman antar lapisan (kartu melayang, backplate) SUDAH ada di landing-premium.css
+ * (translateZ pada keyframes dan transform), jadi tidak ada CSS tambahan.
+ */
 export function LandingHeroVisual() {
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
+  const { scrollY } = useScroll();
   const verticalShift = useSpring(useTransform(scrollYProgress, [0, 1], [18, -22]), { stiffness: 70, damping: 24 });
   const reducedMotion = usePrefersReducedMotion();
+
+  // Posisi kursor relatif terhadap hero, rentang -0.5 sampai 0.5.
+  const pointerX = useMotionValue(0);
+  const pointerY = useMotionValue(0);
+  const spring = { stiffness: 90, damping: 20, mass: 0.7 };
+  // Sudut sengaja kecil: .landing-hero-scene di CSS sudah miring rotateY(-8deg)
+  // dan .landing-hero-visual sudah punya perspective, jadi ini hanya tambahan halus.
+  const tiltY = useSpring(useTransform(pointerX, [-0.5, 0.5], [-5, 5]), spring);
+  const tiltX = useSpring(useTransform(pointerY, [-0.5, 0.5], [4, -4]), spring);
+  const scrollTilt = useTransform(scrollY, [0, 600], [0, -8]);
+  const rotateY = useTransform([tiltY, scrollTilt], (values: number[]) => values[0]! + values[1]!);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const hero = ref.current?.closest<HTMLElement>(".landing-hero");
+    const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+    if (!hero || !finePointer.matches) return;
+    const move = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      const bounds = hero.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      pointerX.set((event.clientX - bounds.left) / bounds.width - 0.5);
+      pointerY.set((event.clientY - bounds.top) / bounds.height - 0.5);
+    };
+    const reset = () => { pointerX.set(0); pointerY.set(0); };
+    hero.addEventListener("pointermove", move, { passive: true });
+    hero.addEventListener("pointerleave", reset);
+    return () => {
+      reset();
+      hero.removeEventListener("pointermove", move);
+      hero.removeEventListener("pointerleave", reset);
+    };
+  }, [pointerX, pointerY, reducedMotion]);
 
   return <div ref={ref} className="landing-hero-visual" role="img" aria-label="Ilustrasi layanan TRIASE-Net: laporan berpseudonim, akses sesuai kewenangan, dan alur penanganan yang dapat diikuti.">
     <div className="landing-hero-visual-grid" aria-hidden="true" />
     <div className="landing-hero-orbit landing-hero-orbit-outer" aria-hidden="true" />
     <div className="landing-hero-orbit landing-hero-orbit-inner" aria-hidden="true" />
-    <MotionDiv className="landing-hero-visual-shift" style={reducedMotion ? undefined : { y: verticalShift }}>
+    <MotionDiv
+      className="landing-hero-visual-shift"
+      style={reducedMotion ? undefined : { y: verticalShift, rotateX: tiltX, rotateY }}
+    >
       <div className="landing-hero-scene" aria-hidden="true">
         <div className="landing-hero-backplate" />
         <article className="landing-hero-ui-card">

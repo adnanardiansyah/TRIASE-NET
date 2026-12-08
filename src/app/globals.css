@@ -3,6 +3,7 @@
 @import "./landing-premium.css";
 @import "./workspace-premium.css";
 @import "./splash.css";
+@import "./landing-enhancements.css";
 
 @theme {
   --color-brand-50: #ecfdf5;
