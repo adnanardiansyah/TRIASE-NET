@@ -79,7 +79,7 @@ export function LandingCategories() {
         </Reveal>
         <RevealGroup stagger={0.05} amount={0.1} className={styles.grid}>
           {group.items.map((item) => <Reveal key={item.key} distance={12} duration={0.5}>
-            <Link href={`/aduan/baru?category=${item.key}`} className={styles.card} data-spotlight="">
+            <Link href={`/aduan/baru?category=${item.key}`} prefetch={false} className={styles.card} data-spotlight="">
               <span className={styles.icon}><item.icon size={19} strokeWidth={1.5} aria-hidden="true" /></span>
               <span className={styles.text}><strong>{item.label}</strong><span>{item.example}</span></span>
               <ArrowUpRight size={15} className={styles.arrow} aria-hidden="true" />
@@ -88,6 +88,6 @@ export function LandingCategories() {
         </RevealGroup>
       </section>)}
     </div>
-    <p className={styles.note}>Satu kejadian dapat berkaitan dengan beberapa kategori. Pilih yang paling mendekati, lalu ceritakan konteksnya di dalam aduan. Belum menemukan yang sesuai? Pilih <Link href="/aduan/baru?category=LAINNYA">Lainnya</Link>.</p>
+    <p className={styles.note}>Satu kejadian dapat berkaitan dengan beberapa kategori. Pilih yang paling mendekati, lalu ceritakan konteksnya di dalam aduan. Belum menemukan yang sesuai? Pilih <Link href="/aduan/baru?category=LAINNYA" prefetch={false}>Lainnya</Link>.</p>
   </>;
 }

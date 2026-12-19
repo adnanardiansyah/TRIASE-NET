@@ -1,10 +1,10 @@
 import { NextRequest,NextResponse } from "next/server";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
-const m=vi.hoisted(()=>({auth:vi.fn(),rate:vi.fn(),mail:vi.fn(),payload:vi.fn(),passwordHash:vi.fn(),passwordMatches:vi.fn(),login:vi.fn()}));
+const m=vi.hoisted(()=>({auth:vi.fn(),rate:vi.fn(),mail:vi.fn(),payload:vi.fn(),deliver:vi.fn(),passwordHash:vi.fn(),passwordMatches:vi.fn(),login:vi.fn()}));
 vi.mock("@/lib/auth/real-accounts",()=>({authCommand:m.auth,passwordHash:m.passwordHash,passwordMatches:m.passwordMatches,tokenHash:(x:string)=>"hash:"+x,newEmailToken:()=>({raw:"t".repeat(43),hash:"h".repeat(64)}),sealTotp:()=>"encrypted",openTotp:()=>"JBSWY3DPEHPK3PXP"}));
 vi.mock("@/lib/auth/rate-limit",()=>({enforceRateLimit:m.rate,consumeRateLimit:async()=>({allowed:true}),getClientIp:()=>"ip",buildRateLimitKeys:()=>["ip","account"]}));
 vi.mock("@/lib/auth/email",()=>({mailConfiguration:m.mail}));
-vi.mock("@/lib/auth/mail-outbox",()=>({accountMailPayload:m.payload}));
+vi.mock("@/lib/auth/mail-outbox",()=>({accountMailPayload:m.payload,triggerAccountMailDelivery:m.deliver}));
 vi.mock("@/lib/auth/session-response",()=>({loginResponse:m.login}));
 import {POST as forgot} from "./forgot-password/route";
 import {POST as reset} from "./reset-password/route";

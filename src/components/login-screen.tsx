@@ -8,16 +8,22 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Eye, EyeOff, F
 import { Brand } from "./brand";
 import { getRoleHomePath, isAllowedForRole } from "@/lib/auth/guard";
 import type { SessionRole } from "@/lib/auth/jwt";
+import { ADUAN_CATEGORY, type AduanCategory } from "@/lib/domain/enums";
 import { UNKNOWN_TRANSPORT, assessLoginContext, collectDeviceSignals, parseTransportContext, type ContextAssessment } from "@/lib/ztna/device-context";
 
 type LoginResult = { ok?: boolean; message?: string; mfaRequired?: boolean; enrollmentSecret?: string; recoveryCodes?: string[]; challengeId?: string; user?: { role?: SessionRole } };
 
 function redirectAfterLogin(role: SessionRole) {
   const home = getRoleHomePath(role);
-  const requested = new URLSearchParams(window.location.search).get("redirect");
+  const params = new URLSearchParams(window.location.search);
+  const requested = params.get("redirect");
   if (requested?.startsWith("/") && !requested.startsWith("//") && !requested.includes("\\")) {
     const url = new URL(requested, window.location.origin);
     if (url.origin === window.location.origin && url.pathname !== "/login" && isAllowedForRole(url.pathname, role)) return window.location.assign(url.pathname + url.search + url.hash);
+  }
+  const category = params.get("category");
+  if (category && ADUAN_CATEGORY.includes(category as AduanCategory) && isAllowedForRole("/aduan/baru", role)) {
+    return window.location.assign(`/aduan/baru?category=${encodeURIComponent(category)}`);
   }
   window.location.assign(home);
 }
