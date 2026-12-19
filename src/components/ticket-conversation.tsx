@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ChevronUp, Loader2, MessageSquare, RefreshCw, Send } from "lucide-react";
+import { ChevronUp, Loader2, MessageSquare, RefreshCw, Send, Sparkles } from "lucide-react";
 import { MfaStepUp } from "./mfa-step-up";
 import type { ReplyView } from "@/lib/db/tickets";
+import { STAFF_REPLY_TEMPLATES, applyReplyTemplate } from "@/lib/staff-reply-templates";
 
 type Cursor = { at: string; id: string };
 export function TicketConversation({ ticketId, isStaff, closed }: { ticketId: string; isStaff: boolean; closed: boolean }) {
@@ -69,7 +70,23 @@ export function TicketConversation({ ticketId, isStaff, closed }: { ticketId: st
         </ol>
         {!pending && !error && messages.length === 0 && <p className="mt-3 text-sm text-zinc-500">Belum ada balasan.</p>}
         {closed ? <p className="mt-4 text-sm text-zinc-500">Percakapan ditutup.</p> : <form onSubmit={submit} className="mt-5">
-          <label htmlFor="reply-body" className="text-sm text-zinc-600">Balasan</label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="reply-body" className="text-sm text-zinc-600">Balasan</label>
+            {isStaff && !stepUp && <span className="inline-flex items-center gap-1 text-xs text-emerald-700"><Sparkles size={13} aria-hidden="true" />Template balasan cepat</span>}
+          </div>
+          {isStaff && !stepUp && <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Template balasan cepat petugas">
+            {STAFF_REPLY_TEMPLATES.map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                disabled={sending}
+                onClick={() => setBody((current) => applyReplyTemplate(current, template.body))}
+                className="rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
+              >
+                + {template.label}
+              </button>
+            ))}
+          </div>}
           <textarea id="reply-body" required maxLength={4000} rows={4} value={body} onChange={(e) => setBody(e.target.value)} disabled={sending} className="mt-2 block w-full resize-y rounded-md border border-zinc-300 bg-white p-3 text-sm text-zinc-900" />
           <div className="mt-2 flex items-center justify-between gap-3"><span className="text-xs tabular-nums text-zinc-400">{body.length}/4000</span><button disabled={sending || !body.trim() || stepUp} className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Kirim</button></div>
         </form>}

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, BarChart3, X } from "lucide-react";
+import { ArrowUpRight, BarChart3, Download, Printer, X } from "lucide-react";
 import type { SessionRole } from "@/lib/auth/jwt";
 import type { TicketMetadata } from "@/lib/ticket-types";
 import type { TicketFilters } from "@/lib/dashboard-view";
 import { formatRiskBand, formatTicketCategory } from "@/lib/dashboard-aggregates";
+import { analyticsExportFilename, buildAnalyticsSummaryCsv } from "@/lib/analytics-export";
 import { dashboardTicketLink } from "@/lib/dashboard-routes";
 import { ADUAN_CATEGORY } from "@/lib/domain/enums";
 import { PERIOD_OPTIONS } from "./analytics/shared";
@@ -53,9 +54,31 @@ export function DashboardAnalytics({
         ? "laporan dalam mandat tugas Anda"
         : "laporan layanan sistem";
 
+  const canExport = role === "SATGAS" || role === "ADMIN";
+  function exportCsv() {
+    const csv = buildAnalyticsSummaryCsv(rows, filters, role, now);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = analyticsExportFilename(role, now);
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className={`dashboard-analytics-page role-analytics-${role.toLowerCase()}`} aria-busy={loading}>
-      <div className="dashboard-analysis-controls analytics-controls">
+      {canExport && (
+        <div className="hidden border-b border-zinc-200 pb-4 mb-5 print:block">
+          <p className="text-xs font-semibold uppercase tracking-wider text-emerald-800">TRIASE-Net · Laporan Analitik Agregat (Tanpa PII)</p>
+          <p className="mt-1 text-sm text-zinc-600">
+            Cakupan: {scope} · Total {rows.length.toLocaleString("id-ID")} aduan · Dicetak {new Date(now).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })} WIB
+          </p>
+        </div>
+      )}
+      <div className="dashboard-analysis-controls analytics-controls print:hidden">
         <div className="analysis-period">
           <span className="ui-label" id="analysis-period-label">{periodLabel}</span>
           <div className="segmented" role="group" aria-labelledby="analysis-period-label">
@@ -104,6 +127,30 @@ export function DashboardAnalytics({
 
         <div className="analysis-actions">
           <button type="button" onClick={onReset} className="ui-btn">Reset</button>
+          {canExport && (
+            <>
+              <button
+                type="button"
+                onClick={exportCsv}
+                disabled={loading || rows.length === 0}
+                title="Unduh rekap statistik agregat dalam format CSV tanpa data pribadi pelapor"
+                className="ui-btn"
+              >
+                <Download size={14} aria-hidden="true" />
+                Ekspor CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                disabled={loading || rows.length === 0}
+                title="Cetak atau simpan laporan analitik sebagai PDF"
+                className="ui-btn"
+              >
+                <Printer size={14} aria-hidden="true" />
+                Cetak
+              </button>
+            </>
+          )}
           <Link className="ui-btn ui-btn-primary" href={drill({})}>
             Lihat daftar
             <ArrowUpRight size={14} />

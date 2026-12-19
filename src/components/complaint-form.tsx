@@ -1,12 +1,13 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardCheck, Copy, FilePlus2, Film, Fingerprint, Loader2, LockKeyhole, MapPin, MessageSquareText, Paperclip, Send, Users, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardCheck, Copy, FilePlus2, Film, Fingerprint, Loader2, LockKeyhole, LogOut, MapPin, MessageSquareText, Paperclip, Printer, Send, Trash2, Users, X } from "lucide-react";
 import { DashboardShell } from "./dashboard-shell";
 import { RiskPill } from "./dashboard/pill";
 import { ADUAN_CATEGORY, type AduanCategory } from "@/lib/domain/enums";
 import { formatRiskBand, formatTicketCategory } from "@/lib/dashboard-aggregates";
+import { COMPLAINT_DRAFT_KEY, QUICK_EXIT_URL, hasDraftContent, parseComplaintDraft, serializeComplaintDraft } from "@/lib/complaint-draft";
 import { complaintKind, complaintDetailRows, createComplaintSchema, detailsForCategory, EVIDENCE_MIME_TYPES, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_FILES, MAX_TOTAL_EVIDENCE_BYTES, type ComplaintDetails, type CreateComplaintInput, type EvidenceInput } from "@/lib/complaint-payload";
 
 const mb = (bytes: number) => Math.round(bytes / (1024 * 1024));
@@ -17,7 +18,7 @@ function FormSection({ title, note, icon, children }: { title: string; note?: st
   return <fieldset className="min-w-0 space-y-5 border-b border-zinc-200 pb-7"><legend className="mb-2 flex items-center gap-2 text-sm font-semibold text-emerald-900">{icon}{title}</legend>{note && <p className="text-xs leading-6 text-zinc-500">{note}</p>}{children}</fieldset>;
 }
 
-interface CreatedTicket { ticketId: string; pseudonym: string; riskBand: string }
+interface CreatedTicket { ticketId: string; pseudonym: string; riskBand: string; category: AduanCategory; submittedAt: string }
 interface SelectedEvidence extends EvidenceInput { size: number }
 
 export function ComplaintForm() {
@@ -33,14 +34,83 @@ export function ComplaintForm() {
   const [error, setError] = useState("");
   const [created, setCreated] = useState<CreatedTicket | null>(null);
   const [copied, setCopied] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const hydrated = useRef(false);
+  const lastEscapeAt = useRef(0);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const receiptHeading = useRef<HTMLHeadingElement>(null);
   const kind = complaintKind(category);
 
+  const clearDraft = useCallback((resetFields = false) => {
+    try { sessionStorage.removeItem(COMPLAINT_DRAFT_KEY); } catch { /* ignore storage errors */ }
+    setDraftRestored(false);
+    setDraftSavedAt(null);
+    if (resetFields) {
+      setSubject(""); setBody(""); setDetails({ timePrecision: "UNKNOWN" }); setLocalTime(""); setFiles([]); setReview(null); setError("");
+    }
+  }, []);
+
+  const quickExit = useCallback(() => {
+    clearDraft(true);
+    window.location.replace(QUICK_EXIT_URL);
+  }, [clearDraft]);
+
   useEffect(() => {
     const selected = new URLSearchParams(window.location.search).get("category");
-    if (ADUAN_CATEGORY.includes(selected as AduanCategory)) setCategory(selected as AduanCategory);
+    let restored = false;
+    try {
+      const saved = parseComplaintDraft(sessionStorage.getItem(COMPLAINT_DRAFT_KEY));
+      if (saved) {
+        setCategory(ADUAN_CATEGORY.includes(selected as AduanCategory) ? (selected as AduanCategory) : saved.category);
+        setSubject(saved.subject);
+        setBody(saved.body);
+        setDetails(saved.details);
+        setLocalTime(saved.localTime);
+        setDraftSavedAt(saved.updatedAt);
+        setDraftRestored(true);
+        restored = true;
+      }
+    } catch { /* ignore storage errors */ }
+    if (!restored && ADUAN_CATEGORY.includes(selected as AduanCategory)) {
+      setCategory(selected as AduanCategory);
+    }
+    hydrated.current = true;
   }, []);
+
+  useEffect(() => {
+    if (!hydrated.current || created) return;
+    if (!hasDraftContent({ subject, body, details, localTime })) {
+      try { sessionStorage.removeItem(COMPLAINT_DRAFT_KEY); } catch { /* ignore */ }
+      setDraftSavedAt(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const updatedAt = new Date().toISOString();
+      try {
+        sessionStorage.setItem(COMPLAINT_DRAFT_KEY, serializeComplaintDraft({ category, subject, body, details, localTime, updatedAt }));
+        setDraftSavedAt(updatedAt);
+      } catch { /* ignore quota errors */ }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [category, subject, body, details, localTime, created]);
+
+  useEffect(() => {
+    if (created) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const now = Date.now();
+      if (now - lastEscapeAt.current <= 1200) {
+        event.preventDefault();
+        quickExit();
+      } else {
+        lastEscapeAt.current = now;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [created, quickExit]);
+
   useEffect(() => { if (review) reviewHeading.current?.focus(); if (created) receiptHeading.current?.focus(); }, [review, created]);
   const setDetail = <K extends keyof ComplaintDetails>(key: K, value: ComplaintDetails[K]) => setDetails((current) => ({ ...current, [key]: value }));
   function changeCategory(value: AduanCategory) {
@@ -86,7 +156,9 @@ export function ComplaintForm() {
       const response = await fetch("/api/aduan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(review) });
       const data = await response.json();
       if (!response.ok || !data.ok) { setError(data.message ?? "Aduan belum berhasil dikirim."); return; }
-      setCreated(data); setReview(null); setSubject(""); setBody(""); setDetails({ timePrecision: "UNKNOWN" }); setLocalTime(""); setFiles([]);
+      clearDraft(false);
+      setCreated({ ticketId: data.ticketId, pseudonym: data.pseudonym, riskBand: data.riskBand, category: review.category, submittedAt: new Date().toISOString() });
+      setReview(null); setSubject(""); setBody(""); setDetails({ timePrecision: "UNKNOWN" }); setLocalTime(""); setFiles([]);
       window.dispatchEvent(new Event("triase:ticket-updated"));
     } catch { setError("Pengiriman belum terkonfirmasi. Periksa daftar aduan sebelum mengirim ulang."); }
     finally { setPending(false); }
@@ -96,13 +168,20 @@ export function ComplaintForm() {
     catch { setError("Nomor tiket belum dapat disalin."); }
   }
 
-  return <DashboardShell role="MAHASISWA" title="Sampaikan aduan" subtitle="Ceritakan hal yang perlu mendapat perhatian. Kami mendengarkan." actions={<Link href="/mahasiswa/aduan" className="ui-btn">Aduan saya<ArrowRight size={14} /></Link>}>
-    {error && <p role="alert" className="ui-alert mb-6">{error}</p>}
-    {created ? <section className="max-w-3xl rounded-xl border border-emerald-200 bg-emerald-50/60 px-5 py-8 sm:px-8">
-      <CheckCircle2 size={32} className="text-emerald-700" aria-hidden="true" /><h2 ref={receiptHeading} tabIndex={-1} className="mt-5 text-xl font-semibold text-emerald-950">Aduan Anda sudah diterima.</h2><p className="mt-3 text-sm leading-7 text-emerald-900">Simpan nomor tiket dan ikuti perkembangan penanganannya.</p>
-      <div className="my-6 flex flex-wrap items-center gap-3 border-y border-emerald-200 py-5"><span className="break-all font-mono text-lg font-semibold text-emerald-800">{created.ticketId}</span><button type="button" onClick={() => void copy()} className="ui-icon" aria-label="Salin nomor tiket">{copied ? <Check size={15} /> : <Copy size={15} />}</button>{copied && <span role="status" className="text-xs text-emerald-700">Tersalin</span>}</div>
-      <dl className="grid gap-4 text-xs sm:grid-cols-2"><div><dt>Pseudonim pelapor</dt><dd className="mt-2 break-all font-mono">{created.pseudonym}</dd></div><div><dt>Perlindungan berdasarkan risiko</dt><dd className="mt-2"><RiskPill riskBand={created.riskBand} label={formatRiskBand(created.riskBand)} /></dd></div></dl>
-      <div className="mt-7 flex flex-wrap gap-3"><Link href={`/aduan/${created.ticketId}`} className="ui-btn ui-btn-primary">Lihat perkembangan aduan<ArrowRight size={15} /></Link><button type="button" className="ui-btn" onClick={() => { setCreated(null); setCopied(false); setError(""); }}>Buat aduan lainnya</button></div>
+  return <DashboardShell role="MAHASISWA" title="Sampaikan aduan" subtitle="Ceritakan hal yang perlu mendapat perhatian. Kami mendengarkan." actions={<div className="flex flex-wrap items-center gap-2 print:hidden">{!created && <button type="button" onClick={quickExit} title="Hapus draft dan alihkan layar ke halaman netral (tekan Esc 2x)" className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 transition hover:bg-rose-100"><LogOut size={14} aria-hidden="true" />Keluar cepat <span className="hidden sm:inline text-rose-500">(Esc 2×)</span></button>}<Link href="/mahasiswa/aduan" className="ui-btn">Aduan saya<ArrowRight size={14} /></Link></div>}>
+    {error && <p role="alert" className="ui-alert mb-6 print:hidden">{error}</p>}
+    {created ? <section className="max-w-3xl rounded-xl border border-emerald-200 bg-emerald-50/60 px-5 py-8 sm:px-8 print:max-w-none print:border-zinc-300 print:bg-white print:p-6">
+      <div className="hidden border-b border-zinc-200 pb-4 mb-5 print:block"><p className="text-xs font-semibold uppercase tracking-wider text-emerald-800">TRIASE-Net · Layanan Aduan Mahasiswa</p><p className="mt-1 text-lg font-semibold text-zinc-900">Tanda Terima Pengajuan Aduan</p></div>
+      <CheckCircle2 size={32} className="text-emerald-700 print:hidden" aria-hidden="true" /><h2 ref={receiptHeading} tabIndex={-1} className="mt-5 text-xl font-semibold text-emerald-950 print:mt-0">Aduan Anda sudah diterima.</h2><p className="mt-3 text-sm leading-7 text-emerald-900">Simpan nomor tiket ini untuk memantau perkembangan penanganan dan percakapan dengan petugas.</p>
+      <div className="my-6 flex flex-wrap items-center gap-3 border-y border-emerald-200 py-5 print:border-zinc-200"><span className="break-all font-mono text-lg font-semibold text-emerald-800">{created.ticketId}</span><button type="button" onClick={() => void copy()} className="ui-icon print:hidden" aria-label="Salin nomor tiket">{copied ? <Check size={15} /> : <Copy size={15} />}</button>{copied && <span role="status" className="text-xs text-emerald-700 print:hidden">Tersalin</span>}</div>
+      <dl className="grid gap-4 text-xs sm:grid-cols-2">
+        <div><dt className="text-zinc-500">Pseudonim pelapor</dt><dd className="mt-1.5 break-all font-mono text-zinc-900">{created.pseudonym}</dd></div>
+        <div><dt className="text-zinc-500">Kategori aduan</dt><dd className="mt-1.5 font-medium text-zinc-900">{formatTicketCategory(created.category)}</dd></div>
+        <div><dt className="text-zinc-500">Waktu diterima</dt><dd className="mt-1.5 text-zinc-900">{new Date(created.submittedAt).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })} WIB</dd></div>
+        <div><dt className="text-zinc-500">Perlindungan berdasarkan risiko</dt><dd className="mt-1.5"><RiskPill riskBand={created.riskBand} label={formatRiskBand(created.riskBand)} /></dd></div>
+      </dl>
+      <p className="mt-6 rounded-lg border border-emerald-200/80 bg-white/70 p-3 text-xs leading-6 text-zinc-600 print:border-zinc-200 print:bg-zinc-50">Dokumen ini tidak memuat isi kronologi maupun identitas akun pelapor demi menjaga privasi. Gunakan nomor tiket melalui akun Anda di TRIASE-Net untuk melihat detail penanganan.</p>
+      <div className="mt-7 flex flex-wrap gap-3 print:hidden"><Link href={`/aduan/${created.ticketId}`} className="ui-btn ui-btn-primary">Lihat perkembangan aduan<ArrowRight size={15} /></Link><button type="button" className="ui-btn" onClick={() => window.print()}><Printer size={15} aria-hidden="true" />Cetak / Simpan PDF</button><button type="button" className="ui-btn" onClick={() => { setCreated(null); setCopied(false); setError(""); }}>Buat aduan lainnya</button></div>
     </section> : review ? <section className="max-w-4xl rounded-xl border border-zinc-200 bg-white p-5 sm:p-8" aria-busy={pending}>
       <p className="eyebrow">Periksa sebelum mengirim</p><h2 ref={reviewHeading} tabIndex={-1} className="mt-3 text-xl font-semibold text-emerald-950">Apakah laporan Anda sudah sesuai?</h2><p className="mt-3 text-xs leading-7 text-zinc-600">Aduan belum dikirim. Anda masih dapat kembali dan memperbaiki isinya.</p>
       <div className="mt-6 border-y border-zinc-200 py-5"><p className="text-xs font-semibold text-emerald-700">{formatTicketCategory(review.category)}</p><h3 className="mt-2 break-words text-lg font-semibold">{review.subject}</h3></div>
@@ -113,6 +192,7 @@ export function ComplaintForm() {
     </section> : <div className="grid items-start gap-9 border-t border-zinc-200 pt-7 lg:grid-cols-[minmax(0,1.5fr)_minmax(240px,.65fr)]">
       <form onSubmit={reviewComplaint} className="min-w-0 space-y-7" aria-busy={reading}>
         <p className="text-xs leading-6 text-zinc-600">Kategori, judul, dan kronologi wajib diisi. Informasi lainnya dapat Anda tambahkan jika diketahui.</p>
+        {(draftRestored || draftSavedAt) && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-900"><span>{draftRestored ? "Draft sementara dipulihkan (hanya tersimpan di tab ini; lampiran tidak disimpan)." : `Draft tersimpan otomatis di tab ini (${new Date(draftSavedAt!).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}).`}</span><button type="button" onClick={() => clearDraft(true)} className="inline-flex items-center gap-1 font-medium text-rose-700 hover:underline"><Trash2 size={13} aria-hidden="true" />Hapus draft</button></div>}
         <FormSection title="1. Informasi aduan" icon={<FilePlus2 size={17} aria-hidden="true" />}>
           <div><label htmlFor="complaint-category" className="ui-label">Kategori aduan <span aria-hidden="true">*</span></label><select id="complaint-category" className="ui-input" value={category} onChange={(event) => changeCategory(event.target.value as AduanCategory)}>{ADUAN_CATEGORY.map((value) => <option key={value} value={value}>{formatTicketCategory(value)}</option>)}</select></div>
           <div><label htmlFor="complaint-subject" className="ui-label">Judul aduan <span aria-hidden="true">*</span></label><input id="complaint-subject" className="ui-input" required maxLength={200} value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="Ringkasan singkat hal yang ingin Anda sampaikan" /><p className="mt-2 text-right text-xs text-zinc-500">{subject.length}/200</p></div>
@@ -132,7 +212,7 @@ export function ComplaintForm() {
         </FormSection>}
         <FormSection title="Bukti pendukung" icon={<Paperclip size={17} aria-hidden="true" />} note={`Opsional. Gambar, video (MP4/WEBM/MOV), atau PDF. Maksimal ${MAX_EVIDENCE_FILES} file, ${mb(MAX_EVIDENCE_BYTES)} MB per file, total ${mb(MAX_TOTAL_EVIDENCE_BYTES)} MB.`}>
           <div className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/40 p-5"><label htmlFor="complaint-evidence" className="ui-label">Tambahkan gambar, video, atau dokumen</label><input id="complaint-evidence" type="file" multiple accept={EVIDENCE_MIME_TYPES.join(",")} disabled={reading || files.length >= MAX_EVIDENCE_FILES} className="block w-full min-w-0 text-xs text-zinc-600 file:mr-3 file:rounded-md file:border-0 file:bg-emerald-100 file:px-3 file:py-2 file:text-emerald-900" onChange={(event) => { void addFiles(event.target.files); event.target.value = ""; }} />{reading && <p role="status" className="mt-3 flex items-center gap-2 text-xs text-emerald-700"><Loader2 size={13} className="animate-spin" />Membaca lampiran...</p>}</div>
-          {files.length > 0 && <ul className="space-y-2">{files.map((file, index) => <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-3"><div className="flex min-w-0 items-start gap-3">{file.mimeType.startsWith("video/") ? <Film size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-700" /> : <Paperclip size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-700" />}<div className="min-w-0"><p className="break-words text-xs font-medium text-zinc-700">{file.name}</p><p className="mt-1 text-xs text-zinc-500">{kindLabel(file.mimeType)} Â· {sizeLabel(file.size)}</p></div></div><button type="button" className="ui-icon shrink-0" disabled={reading} aria-label={`Hapus lampiran ${file.name}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}><X size={15} /></button></li>)}</ul>}
+          {files.length > 0 && <ul className="space-y-2">{files.map((file, index) => <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-3"><div className="flex min-w-0 items-start gap-3">{file.mimeType.startsWith("video/") ? <Film size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-700" /> : <Paperclip size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-700" />}<div className="min-w-0"><p className="break-words text-xs font-medium text-zinc-700">{file.name}</p><p className="mt-1 text-xs text-zinc-500">{kindLabel(file.mimeType)} · {sizeLabel(file.size)}</p></div></div><button type="button" className="ui-icon shrink-0" disabled={reading} aria-label={`Hapus lampiran ${file.name}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}><X size={15} /></button></li>)}</ul>}
         </FormSection>
         <FormSection title="Harapan pelapor" icon={<MessageSquareText size={17} aria-hidden="true" />}>
           <div><label htmlFor="complaint-outcome" className="ui-label">Tindak lanjut yang diharapkan (opsional)</label><textarea id="complaint-outcome" className="ui-input resize-y leading-7" rows={3} maxLength={1500} value={details.expectedOutcome ?? ""} onChange={(event) => setDetail("expectedOutcome", event.target.value)} placeholder="Apa yang Anda harapkan dapat dibantu atau ditindaklanjuti?" /></div>
